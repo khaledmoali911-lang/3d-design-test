@@ -243,13 +243,79 @@ jobs:
           $global:LASTEXITCODE = 0
           exit 0
 
-      - name: Compress parts
+      - name: Add launcher files
+        shell: pwsh
+        run: |
+          $dir = 'C:\kd\out\3D Design'
+          $readme = @"
+          3D Design 12 - نسخة محمولة
+
+          خطوات التشغيل:
+          1) فك ضغط الأرشيف كامل (كليك يمين > Extract Here، أو باستخدام 7-Zip).
+          2) افتح فولدر "3D Design".
+          3) دوس دبل كليك على اختصار "3D Design" لتشغيل البرنامج.
+             لو الاختصار ما اشتغلش: دوس على "شغّل البرنامج.cmd".
+          4) أول تشغيل هيظهر شاشة التفعيل: اكتب كود التفعيل اللي جابه لك المهندس
+             في الخانة الفاضية واضغط "موافق".
+
+          ملاحظات:
+          - البرنامج محمول: مفيش تسطيب، والشغل كله من الفولدر ده.
+          - الكاتالوجات وملفات البرنامج زي ما هي.
+          "@
+          [System.IO.File]::WriteAllText((Join-Path $dir 'README.txt'), $readme, (New-Object System.Text.UTF8Encoding $true))
+          $cmd = "@echo off`r`ncd /d `"%~dp0`"`r`nstart `"`" `"%~dp0kd_app.exe`"`r`n"
+          [System.IO.File]::WriteAllText((Join-Path $dir 'شغّل البرنامج.cmd'), $cmd, (New-Object System.Text.UTF8Encoding $false))
+          $ws = New-Object -ComObject WScript.Shell
+          $lnk = $ws.CreateShortcut((Join-Path $dir '3D Design.lnk'))
+          $lnk.TargetPath = (Join-Path $dir 'kd_app.exe')
+          $lnk.WorkingDirectory = $dir
+          $lnk.IconLocation = "$dir\kd_app.exe,0"
+          $lnk.Description = '3D Design 12'
+          $lnk.Save()
+          Get-ChildItem $dir -Filter '*.lnk' | Select-Object Name, Length
+          Get-ChildItem $dir -Filter '*.cmd' | Select-Object Name, Length
+          Get-Item (Join-Path $dir 'README.txt') | Select-Object Name, Length
+
+      - name: Compress single archive
         shell: pwsh
         run: |
           cd C:\kd\out
-          & 'C:\Program Files\7-Zip\7z.exe' a -v600m -t7z -mx=1 -m0=lzma -md=16m -mf=off -ms=off "3D-Design-Portable.7z" "3D Design" | Select-Object -Last 4
-          Get-ChildItem *.7z.* | Select-Object Name, Length
-          Get-FileHash *.7z.* -Algorithm MD5 | Select-Object Hash, Path
+          & 'C:\Program Files\7-Zip\7z.exe' a -t7z -mx=1 -m0=lzma -md=16m -mf=off -ms=off "3D-Design-Portable.7z" "3D Design" | Select-Object -Last 3
+          Get-ChildItem *.7z | Select-Object Name, Length
+          Get-FileHash *.7z -Algorithm MD5 | Select-Object Hash, Path
+          $global:LASTEXITCODE = 0
+          exit 0
+
+      - name: Verify archive
+        shell: pwsh
+        run: |
+          $a = 'C:\kd\out\3D-Design-Portable.7z'
+          & 'C:\Program Files\7-Zip\7z.exe' x $a -oC:\kd\verify -y | Select-Object -Last 2
+          $v = 'C:\kd\verify\3D Design'
+          $log = 'C:\kd\result3.txt'
+          "verify_files=$((Get-ChildItem $v -Recurse -File).Count)" | Out-File $log -Encoding utf8
+          "has_lnk=$(Test-Path (Join-Path $v '3D Design.lnk'))" | Out-File $log -Append -Encoding utf8
+          "has_cmd=$(Test-Path (Join-Path $v 'شغّل البرنامج.cmd'))" | Out-File $log -Append -Encoding utf8
+          "has_readme=$(Test-Path (Join-Path $v 'README.txt'))" | Out-File $log -Append -Encoding utf8
+          $ws = New-Object -ComObject WScript.Shell
+          $l = $ws.CreateShortcut((Join-Path $v '3D Design.lnk'))
+          "lnk_target=$($l.TargetPath)" | Out-File $log -Append -Encoding utf8
+          "lnk_exists=$(Test-Path $l.TargetPath)" | Out-File $log -Append -Encoding utf8
+          $p = Start-Process -FilePath $l.TargetPath -WorkingDirectory $v -PassThru
+          Start-Sleep -Seconds 25
+          "alive_from_archive=$(-not $p.HasExited)" | Out-File $log -Append -Encoding utf8
+          if (-not $p.HasExited) { $p.Kill() }
+          Get-Content $log
+          $global:LASTEXITCODE = 0
+          exit 0
+
+      - name: Reset release
+        if: ${{ !contains(github.event.head_commit.message, '[no-release]') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete v1.0.2 --yes --cleanup-tag --repo khaledmoali911-lang/3d-design-test 2>$null
           $global:LASTEXITCODE = 0
           exit 0
 
@@ -259,11 +325,10 @@ jobs:
         with:
           tag_name: v1.0.2
           name: 3D Design 12 portable v1.0.2
-          body: "3D Design 12 - portable. Extract all parts with 7-Zip, then run kd_app.exe inside the 3D Design folder."
+          body: "3D Design 12 - portable. One archive: extract it with 7-Zip, open the 3D Design folder, then double-click the 3D Design shortcut (or شغّل البرنامج.cmd)."
           files: |
-            C:\kd\out\3D-Design-Portable.7z.001
-            C:\kd\out\3D-Design-Portable.7z.002
-            C:\kd\out\3D-Design-Portable.7z.003
+            C:\kd\out\3D-Design-Portable.7z
             C:\kd\result.txt
+            C:\kd\result3.txt
             C:\kd\window.png
             C:\kd\screen.png
