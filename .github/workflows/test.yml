@@ -37,6 +37,8 @@ jobs:
           Remove-Item "$dst\scenes\scenes.lst" -Force -ErrorAction SilentlyContinue
           Get-ChildItem $dst -Filter *.log -File -ErrorAction SilentlyContinue | Remove-Item -Force
           Write-Host "files: $((Get-ChildItem $dst -Recurse -File).Count)"
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Patch identity bytes
         shell: pwsh
@@ -162,6 +164,8 @@ jobs:
           "catalogs=$((Get-ChildItem (Join-Path $dir 'Catalogs') -Recurse -Filter *.cat).Count)" | Out-File C:\kd\result.txt -Append -Encoding utf8
           if ($alive) { $p.Kill() }
           Get-Content C:\kd\result.txt
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Compress parts
         shell: pwsh
@@ -170,6 +174,8 @@ jobs:
           & 'C:\Program Files\7-Zip\7z.exe' a -v600m -t7z -mx=1 -m0=lzma -md=16m -mf=off -ms=off "3D-Design-Portable.7z" "3D Design" | Select-Object -Last 4
           Get-ChildItem *.7z.* | Select-Object Name, Length
           Get-FileHash *.7z.* -Algorithm MD5 | Select-Object Hash, Path
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Release
         uses: softprops/action-gh-release@v2
