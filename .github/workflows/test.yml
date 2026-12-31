@@ -109,11 +109,15 @@ jobs:
           $n = 0
           foreach ($ln in $lines) {
             if ($ln -match '^\[(.+)\]$') { $section = $matches[1] }
-            if ($ln -match '^([A-Za-z0-9_]+)\s*=\s*(.*)$' -and $matches[2] -match '[A-Za-z]:\\') {
-              $k = $matches[1]; $v = $matches[2]; $rel = $null
-              if ($k -eq 'Dir' -or $k -eq 'LocalDir' -or $k -eq 'ExtraDir') { if ($section -eq 'Catalogs') { $rel = 'Catalogs\474711936' } else { $rel = '.' } }
-              elseif ($map.ContainsKey($k)) { $rel = $map[$k] }
-              if ($rel -ne $null) { if ($v.TrimEnd().EndsWith('\')) { $rel = $rel + '\' }; $out.Add("$k=$rel"); $n++; continue }
+            $km = [regex]::Match($ln, '^([A-Za-z0-9_]+)\s*=\s*(.*)$')
+            if ($km.Success) {
+              $k = $km.Groups[1].Value; $v = $km.Groups[2].Value
+              if ($v -match '[A-Za-z]:\\') {
+                $rel = $null
+                if ($k -eq 'Dir' -or $k -eq 'LocalDir' -or $k -eq 'ExtraDir') { if ($section -eq 'Catalogs') { $rel = 'Catalogs\474711936' } else { $rel = '.' } }
+                elseif ($map.ContainsKey($k)) { $rel = $map[$k] }
+                if ($rel -ne $null) { if ($v.TrimEnd().EndsWith('\')) { $rel = $rel + '\' }; $out.Add("$k=$rel"); $n++; continue }
+              }
             }
             $out.Add($ln)
           }
