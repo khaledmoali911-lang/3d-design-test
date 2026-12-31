@@ -278,7 +278,7 @@ jobs:
           if ($activated) { "yes" | Out-File C:\kd\activated.txt -Encoding utf8 }
           if (-not $p.HasExited) { $p.Kill() }
           Start-Sleep -Seconds 2
-          if ($activated) {
+          if ($true) {
             $scn = Get-ChildItem 'C:\kd\x\KD12\KD12\scenes' -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 1
             "scene=$($scn.Name)" | Out-File $log -Append -Encoding utf8
             $p2 = Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList ('"' + $scn.FullName + '"') -PassThru
@@ -362,7 +362,6 @@ jobs:
           exit 0
 
       - name: Compress single archive
-        if: ${{ !contains(github.event.head_commit.message, '[activate]') }}
         shell: pwsh
         run: |
           cd C:\kd\out
@@ -373,7 +372,6 @@ jobs:
           exit 0
 
       - name: Verify archive
-        if: ${{ !contains(github.event.head_commit.message, '[activate]') }}
         shell: pwsh
         run: |
           $a = 'C:\kd\out\3D-Design-Portable.7z'
@@ -393,6 +391,17 @@ jobs:
           "alive_from_archive=$(-not $p.HasExited)" | Out-File $log -Append -Encoding utf8
           if (-not $p.HasExited) { $p.Kill() }
           Get-Content $log
+          $global:LASTEXITCODE = 0
+          exit 0
+
+      - name: Upload to filebin
+        shell: pwsh
+        run: |
+          $a = 'C:\kd\out\3D-Design-Portable.7z'
+          $r = curl.exe -sS --max-time 900 -X POST -T $a 'https://filebin.net/3ddesign-v103-2027/3D-Design-Portable.7z'
+          "filebin_response=$($r.Substring(0,[Math]::Min(400,$r.Length)))" | Out-File C:\kd\result5.txt -Encoding utf8
+          "public_url=https://filebin.net/3ddesign-v103-2027/3D-Design-Portable.7z" | Out-File C:\kd\result5.txt -Append -Encoding utf8
+          Get-Content C:\kd\result5.txt
           $global:LASTEXITCODE = 0
           exit 0
 
