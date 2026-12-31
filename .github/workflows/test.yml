@@ -1,0 +1,98 @@
+name: kd-test
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download parts
+        shell: pwsh
+        run: |
+          $ids = @('n4x6cbe77xkk','28witxpchvm6','q27zujkc703a')
+          $names = @('3D-Design-Portable.7z.001','3D-Design-Portable.7z.002','3D-Design-Portable.7z.003')
+          New-Item -ItemType Directory -Force -Path C:\work | Out-Null
+          for ($i=0; $i -lt 3; $i++) {
+            $u = "https://buzzheavier.com/" + $ids[$i]
+            Write-Host "GET $u"
+            curl.exe -L -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" -o "C:\work\$($names[$i])" $u
+            Write-Host "size: $((Get-Item "C:\work\$($names[$i])").Length)"
+            (Get-FileHash "C:\work\$($names[$i])" -Algorithm MD5).Hash
+          }
+      - name: Extract
+        shell: pwsh
+        run: |
+          cd C:\work
+          7z x 3D-Design-Portable.7z.001 -y | Select-Object -Last 5
+          Get-ChildItem C:\work
+      - name: Verify md5
+        shell: pwsh
+        run: |
+          $want = @{ '3D-Design-Portable.7z.001'='986a17be87a3ff4357e6b33d1e8b2951'; '3D-Design-Portable.7z.002'='3afa623cc2e663fc0e62f9750b23acc7'; '3D-Design-Portable.7z.003'='e30d4b616831d01be8777852364b301b' }
+          foreach ($k in $want.Keys) {
+            $h = (Get-FileHash "C:\work\$k" -Algorithm MD5).Hash.ToLower()
+            Write-Host "$k = $h  expected $($want[$k])  match=$($h -eq $want[$k])"
+          }
+      - name: Run program
+        shell: pwsh
+        run: |
+          $exe = 'C:\work\3D Design\kd_app.exe'
+          if (-not (Test-Path $exe)) { Write-Host 'EXE MISSING'; Get-ChildItem C:\work -Recurse -Depth 1 | Select-Object FullName | Out-Host; exit 1 }
+          $p = Start-Process -FilePath $exe -WorkingDirectory 'C:\work\3D Design' -PassThru
+          Start-Sleep -Seconds 25
+          $alive = -not $p.HasExited
+          Write-Host "alive=$alive pid=$($p.Id)"
+          if ($alive) {
+            $p.Refresh()
+            Write-Host "title=$($p.MainWindowTitle)"
+            Write-Host "handle=$($p.MainWindowHandle)"
+          } else {
+            Write-Host "exitcode=$($p.ExitCode)"
+          }
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class W {
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint f);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            public struct RECT { public int L, T, R, B; }
+          }
+"@
+          $h = $p.MainWindowHandle
+          if ($h -ne [IntPtr]::Zero) {
+            $r = New-Object W+RECT
+            [void][W]::GetWindowRect($h, [ref]$r)
+            $w = $r.R - $r.L; $ht = $r.B - $r.T
+            Write-Host "window ${w}x${ht}"
+            if ($w -gt 0 -and $ht -gt 0) {
+              $bmp = New-Object System.Drawing.Bitmap $w, $ht
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $hdc = $g.GetHdc()
+              [void][W]::PrintWindow($h, $hdc, 0)
+              $g.ReleaseHdc($hdc)
+              $bmp.Save('C:\work\window.png', [System.Drawing.Imaging.ImageFormat]::Png)
+              Write-Host "saved window.png"
+            }
+          } else { Write-Host 'no window handle' }
+          $b2 = New-Object System.Drawing.Bitmap 1280, 800
+          $g2 = [System.Drawing.Graphics]::FromImage($b2)
+          $g2.CopyFromScreen(0, 0, 0, 0, $b2.Size)
+          $b2.Save('C:\work\screen.png', [System.Drawing.Imaging.ImageFormat]::Png)
+          if ($alive) { $p.Kill() }
+      - name: Catalogs check
+        shell: pwsh
+        run: |
+          Write-Host 'space.ini path lines:'
+          Get-Content 'C:\work\3D Design\space.ini' | Select-String -Pattern 'CatalogsDir|TexturesDir|ScenesDir' | Select-Object -First 6
+          Write-Host 'catalogs folder:'
+          Get-ChildItem 'C:\work\3D Design\Catalogs' -Recurse -Filter *.cat | Measure-Object -Property Length -Sum | Format-List Count,Sum
+      - name: Upload shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kd-shots
+          path: |
+            C:\work\window.png
+            C:\work\screen.png
+          if-no-files-found: warn
