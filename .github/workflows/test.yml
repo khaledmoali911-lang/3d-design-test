@@ -173,6 +173,76 @@ jobs:
           $global:LASTEXITCODE = 0
           exit 0
 
+      - name: Activation test
+        if: ${{ contains(github.event.head_commit.message, '[activate]') }}
+        shell: pwsh
+        run: |
+          $dir = 'C:\kd\out\3D Design'
+          $exe = Join-Path $dir 'kd_app.exe'
+          $code = "${{ secrets.ACTIVATION_CODE }}"
+          $log = 'C:\kd\result2.txt'
+          "code_present=$([bool]$code)" | Out-File $log -Encoding utf8
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System; using System.Runtime.InteropServices; using System.Text;
+          public class U {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr h, EnumProc cb, IntPtr l);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            public struct RECT { public int L, T, R, B; }
+          }
+          "@
+          $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+          Start-Sleep -Seconds 25
+          $p.Refresh()
+          $dlg = $p.MainWindowHandle
+          "dialog_hwnd=$dlg" | Out-File $log -Append -Encoding utf8
+          $edits = New-Object System.Collections.Generic.List[object]
+          $btns = New-Object System.Collections.Generic.List[object]
+          $cb = [U+EnumProc]{ param($h,$l)
+            $sb = New-Object System.Text.StringBuilder 256
+            [void][U]::GetClassName($h, $sb, 256)
+            $cls = $sb.ToString()
+            if ($cls -eq 'Edit') { $r = New-Object U+RECT; [void][U]::GetWindowRect($h, [ref]$r); $edits.Add(@{h=$h; r=$r}) }
+            if ($cls -eq 'Button') { $btns.Add(@{h=$h}) }
+            return $true }
+          if ($dlg -ne [IntPtr]::Zero) { [void][U]::EnumChildWindows($dlg, $cb, [IntPtr]::Zero) }
+          "edits=$($edits.Count) buttons=$($btns.Count)" | Out-File $log -Append -Encoding utf8
+          foreach ($e in $edits) { "edit_rect=$($e.r.L),$($e.r.T),$($e.r.R),$($e.r.B)" | Out-File $log -Append -Encoding utf8 }
+          $b1 = New-Object System.Drawing.Bitmap 1280, 800
+          $g1 = [System.Drawing.Graphics]::FromImage($b1)
+          $g1.CopyFromScreen(0, 0, 0, 0, $b1.Size)
+          $b1.Save('C:\kd\screen_dialog.png', [System.Drawing.Imaging.ImageFormat]::Png)
+          $target = $null
+          if ($edits.Count -gt 0) { $target = ($edits | Sort-Object { $_.r.T } | Select-Object -Last 1) }
+          if ($target -and $code) {
+            [void][U]::SendMessage($target.h, 0x000C, [IntPtr]::Zero, $code)
+            Start-Sleep -Seconds 2
+            "code_entered=yes" | Out-File $log -Append -Encoding utf8
+            if ($btns.Count -gt 0) { [void][U]::SendMessage($btns[$btns.Count-1].h, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) }
+            Start-Sleep -Seconds 15
+          }
+          $p.Refresh()
+          $alive2 = -not $p.HasExited
+          "alive_after=$alive2" | Out-File $log -Append -Encoding utf8
+          if ($alive2) { "hwnd_after=$($p.MainWindowHandle)" | Out-File $log -Append -Encoding utf8 }
+          $b2 = New-Object System.Drawing.Bitmap 1280, 800
+          $g2 = [System.Drawing.Graphics]::FromImage($b2)
+          $g2.CopyFromScreen(0, 0, 0, 0, $b2.Size)
+          if ($target) {
+            $br = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::Black)
+            $g2.FillRectangle($br, $target.r.L, $target.r.T, [Math]::Max(1, $target.r.R - $target.r.L), [Math]::Max(1, $target.r.B - $target.r.T))
+            $br.Dispose()
+          }
+          $b2.Save('C:\kd\screen_after.png', [System.Drawing.Imaging.ImageFormat]::Png)
+          if ($alive2) { $p.Kill() }
+          Get-Content $log
+          $global:LASTEXITCODE = 0
+          exit 0
+
       - name: Compress parts
         shell: pwsh
         run: |
@@ -184,6 +254,7 @@ jobs:
           exit 0
 
       - name: Release
+        if: ${{ !contains(github.event.head_commit.message, '[no-release]') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.2
