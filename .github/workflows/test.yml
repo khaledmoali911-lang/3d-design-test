@@ -244,7 +244,7 @@ jobs:
             $g1 = [System.Drawing.Graphics]::FromImage($b1)
             $g1.CopyFromScreen(0, 0, 0, 0, $b1.Size)
             $br = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::Black)
-            $g1.FillRectangle($br, 435, 393, 190, 32)
+            $g1.FillRectangle($br, 385, 393, 275, 32)
             $br.Dispose()
             $b1.Save('C:\kd\screen_typed.png', [System.Drawing.Imaging.ImageFormat]::Png)
             $g1.Dispose(); $b1.Dispose()
@@ -252,6 +252,22 @@ jobs:
             "submitted=yes" | Out-File $log -Append -Encoding utf8
             Start-Sleep -Seconds 20
           }
+          Shot 'C:\kd\screen_reject.png'
+          [void][U]::SetCursorPos(560, 441)
+          Start-Sleep -Milliseconds 300
+          [U]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+          [U]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+          Start-Sleep -Seconds 3
+          Shot 'C:\kd\screen_dismiss.png'
+          [void][U]::SetForegroundWindow($d.h)
+          Start-Sleep -Milliseconds 400
+          [void][U]::SetCursorPos(474, 472)
+          Start-Sleep -Milliseconds 300
+          [U]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+          [U]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+          Start-Sleep -Seconds 18
+          "exited_after_left=$($p.HasExited)" | Out-File $log -Append -Encoding utf8
+          Shot 'C:\kd\screen_after_left.png'
           $d2 = FindDialog $p.Id
           $still = ($d2.h -ne [IntPtr]::Zero)
           "dialog_after=$($d2.h) still_open=$still" | Out-File $log -Append -Encoding utf8
@@ -336,7 +352,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $f = @()
-          foreach ($n in @('C:\kd\scene_1.png','C:\kd\scene_2.png','C:\kd\screen_dialog.png','C:\kd\screen_typed.png')) { if (Test-Path $n) { $f += $n } }
+          foreach ($n in @('C:\kd\scene_1.png','C:\kd\scene_2.png','C:\kd\screen_dialog.png','C:\kd\screen_typed.png','C:\kd\screen_reject.png','C:\kd\screen_dismiss.png','C:\kd\screen_after_left.png')) { if (Test-Path $n) { $f += $n } }
           if ($f.Count -gt 0) { gh release upload v1.0.3 @f --clobber --repo khaledmoali911-lang/3d-design-test }
           $global:LASTEXITCODE = 0
           exit 0
