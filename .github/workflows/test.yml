@@ -103,33 +103,12 @@ jobs:
           }
           Write-Host "patched files=$files runs=$runs bytes=$bytes"
 
-      - name: Portable space.ini
+      - name: Dump space.ini paths (no rewrite, rewriting breaks activation)
         shell: pwsh
         run: |
           $ini = 'C:\kd\out\3D Design\space.ini'
-          $map = @{ 'ScenesDir'='scenes'; 'ScenesBackupDir'='scenes'; 'CatalogsDir'='Catalogs\474711936'; 'DocDir'='ENG'; 'TexturesDir'='Textures'; 'OrdersDir'='.'; 'ManagementDir'='.'; 'BaseDir'='.'; 'AppDir'='.'; 'IniDir'='.\'; 'InSituDir'='.\'; 'TxtDir'='.'; 'SetsDir'='Sets'; 'WmfDir'='Wmf'; 'DxfDir'='.'; 'BmpDir'='Bmp'; 'XmlDir'='Bmp'; 'VideosDir'='Videos'; 'RunOnceDir'='RunOnce'; 'FlashesDir'='Flashes' }
-          $enc = [System.Text.Encoding]::GetEncoding(28591)
-          $lines = [System.IO.File]::ReadAllText($ini, $enc) -split "`r`n"
-          $section = ''
-          $out = New-Object System.Collections.Generic.List[string]
-          $n = 0
-          foreach ($ln in $lines) {
-            if ($ln -match '^\[(.+)\]$') { $section = $matches[1] }
-            $km = [regex]::Match($ln, '^([A-Za-z0-9_]+)\s*=\s*(.*)$')
-            if ($km.Success) {
-              $k = $km.Groups[1].Value; $v = $km.Groups[2].Value
-              if ($v -match '[A-Za-z]:\\') {
-                $rel = $null
-                if ($k -eq 'Dir' -or $k -eq 'LocalDir' -or $k -eq 'ExtraDir') { if ($section -eq 'Catalogs') { $rel = 'Catalogs\474711936' } else { $rel = '.' } }
-                elseif ($map.ContainsKey($k)) { $rel = $map[$k] }
-                if ($rel -ne $null) { if ($v.TrimEnd().EndsWith('\')) { $rel = $rel + '\' }; $out.Add("$k=$rel"); $n++; continue }
-              }
-            }
-            $out.Add($ln)
-          }
-          [System.IO.File]::WriteAllText($ini, ($out -join "`r`n"), $enc)
-          Write-Host "space.ini rewritten: $n paths"
-          Get-Content $ini | Select-String 'CatalogsDir|TexturesDir|ScenesDir' | Select-Object -First 6
+          Get-Content $ini | Select-String 'ScenesDir|CatalogsDir|TexturesDir|AppDir|IniDir' | Select-Object -First 8
+          Write-Host 'space.ini keeps original path keys (text edits only)'
 
       - name: Fix space.ini identity
         shell: python
@@ -147,8 +126,7 @@ jobs:
                   rest = ln.split(b'=', 1)
                   out.append(b'Toolbar_3D Design=' + (rest[1] if len(rest) > 1 else b''))
               elif ln.startswith(b'Comment2D=') or ln.startswith(b'CommentEL=') or ln.startswith(b'Comment3D='):
-                  k = ln.split(b'=', 1)[0]
-                  out.append(k + b'=3D Design')
+                  out.append(ln)
               else:
                   out.append(ln)
           open(p, 'wb').write(b'\r\n'.join(out))
