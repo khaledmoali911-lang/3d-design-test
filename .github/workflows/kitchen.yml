@@ -18,17 +18,22 @@ jobs:
           curl.exe -L --retry 3 --max-time 900 -o "C:\kd\final.7z" "https://github.com/khaledmoali911-lang/3d-design-test/releases/download/v1.0.4/3D-Design-Portable.7z"
           & 'C:\Program Files\7-Zip\7z.exe' x C:\kd\final.7z -oC:\kd\pkg -y | Select-Object -Last 1
           $dir = 'C:\kd\pkg\3D Design'
-          curl.exe -fL -o "$dir\welcome.html" "https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/welcome.html"
+          $enc = [System.Text.Encoding]::GetEncoding(28591)
           foreach ($f in @('space.ini','histo.ini')) {
             $p = Join-Path $dir $f
-            $enc = [System.Text.Encoding]::GetEncoding(28591)
             $lines = [System.IO.File]::ReadAllText($p, $enc) -split "`r`n"
             $out = @()
-            foreach ($ln in $lines) { if ($ln -match '^(?i)URL_Portal=') { $out += 'URL_Portal=welcome.html' } else { $out += $ln } }
+            foreach ($ln in $lines) {
+              if ($ln -match '^(?i)URL_Portal=') { $out += 'URL_Portal=about:blank'; continue }
+              if ($ln -match '^(?i)ScenesDir=') { $out += ('ScenesDir=' + (Join-Path $dir 'scenes')); continue }
+              if ($ln -match '^(?i)ScenesBackupDir=') { $out += ('ScenesBackupDir=' + (Join-Path $dir 'scenes')); continue }
+              if ($ln -match '^(?i)IniDir=') { $out += ('IniDir=' + $dir + '\'); continue }
+              if ($ln -match '^(?i)InSituDir=') { $out += ('InSituDir=' + $dir + '\'); continue }
+              $out += $ln
+            }
             [System.IO.File]::WriteAllText($p, ($out -join "`r`n"), $enc)
-            Get-Content $p | Select-String 'URL_Portal' | ForEach-Object { Write-Host "P> $($_.Line)" }
+            Get-Content $p | Select-String 'URL_Portal|ScenesDir=|IniDir=|InSituDir=' | ForEach-Object { Write-Host "P> $($_.Line)" }
           }
-          Get-Item "$dir\welcome.html" | Select-Object Length
           Get-ChildItem 'C:\kd\pkg\3D Design\scenes' -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 5 Name, Length
 
       - name: Open scene and shoot
