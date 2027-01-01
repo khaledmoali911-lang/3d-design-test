@@ -121,7 +121,7 @@ jobs:
           Start-Sleep -Milliseconds 400
           Key 0x0D
           Start-Sleep -Seconds 18
-          Shot 'C:\kd\u0_main.png'
+          Shot 'C:\kd\v0_main.png'
           $h = BigWin $p.Id
           Write-Host "hwnd=$h"
           [void][K]::ShowWindow($h, 9)
@@ -130,37 +130,19 @@ jobs:
           Click 640 700
           Start-Sleep -Seconds 1
           Click 150 139
-          Start-Sleep -Seconds 2
-          Shot 'C:\kd\u0b_focus_menu.png'
-          [K]::keybd_event(0x12, 0, 0, [IntPtr]::Zero)
-          [K]::keybd_event(0x46, 0, 0, [IntPtr]::Zero)
-          [K]::keybd_event(0x46, 0, 2, [IntPtr]::Zero)
-          [K]::keybd_event(0x12, 0, 2, [IntPtr]::Zero)
-          Start-Sleep -Seconds 2
-          Shot 'C:\kd\u1_altf.png'
-          Key 0x1B
-          Start-Sleep -Seconds 1
-          Key 0x79
-          Start-Sleep -Seconds 2
-          Shot 'C:\kd\u2_f10.png'
-          Key 0x28
-          Start-Sleep -Seconds 2
-          Shot 'C:\kd\u3_down.png'
-          Key 0x28
-          Start-Sleep -Seconds 1
-          Shot 'C:\kd\u4_down2.png'
-          Key 0x0D
           Start-Sleep -Seconds 3
-          Shot 'C:\kd\u5_enter.png'
-          Click 224 171
+          Shot 'C:\kd\v1_mobiscript.png'
+          Click 172 92
+          Start-Sleep -Seconds 2
+          Shot 'C:\kd\v2_catmenu.png'
+          Click 200 115
           Start-Sleep -Seconds 3
-          Shot 'C:\kd\u6_tb224.png'
-          Click 251 171
+          Shot 'C:\kd\v3_catlist.png'
+          Click 245 114
+          Start-Sleep -Seconds 2
+          Shot 'C:\kd\v4_dropdown.png'
           Start-Sleep -Seconds 3
-          Shot 'C:\kd\u7_tb251.png'
-          Click 280 171
-          Start-Sleep -Seconds 3
-          Shot 'C:\kd\u8_tb280.png'
+          Shot 'C:\kd\v5_after.png'
 
           try { if (-not $p.HasExited) { $p.Kill() } } catch {}
           exit 0
@@ -171,6 +153,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v1.0.3 C:\kd\u0b_focus_menu.png C:\kd\u0_main.png C:\kd\u1_altf.png C:\kd\u2_f10.png C:\kd\u3_down.png C:\kd\u4_down2.png C:\kd\u5_enter.png C:\kd\u6_tb224.png C:\kd\u7_tb251.png C:\kd\u8_tb280.png --clobber --repo khaledmoali911-lang/3d-design-test
+          gh release upload v1.0.3 C:\kd\v0_main.png C:\kd\v1_mobiscript.png C:\kd\v2_catmenu.png C:\kd\v3_catlist.png C:\kd\v4_dropdown.png C:\kd\v5_after.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
