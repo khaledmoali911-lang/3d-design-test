@@ -10,12 +10,16 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - name: Download source from Drive
+      - name: Download source
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path C:\kd | Out-Null
-          $u = 'https://drive.usercontent.google.com/download?id=1QO3Yr7GRSwrkcGSnvHmzRKo6bw3fENRs&export=download&confirm=t'
-          curl.exe -L --retry 3 -o C:\kd\KD12.rar $u
+          foreach ($i in 1..5) {
+            $n = 'kd12.rar.00{0}' -f $i
+            curl.exe -L --retry 3 --max-time 900 -o "C:\kd\part$i" "https://filebin.net/kd12src2027/$n"
+            Get-Item "C:\kd\part$i" | Select-Object Name, Length
+          }
+          cmd /c copy /b C:\kd\part1+C:\kd\part2+C:\kd\part3+C:\kd\part4+C:\kd\part5 C:\kd\KD12.rar
           Get-Item C:\kd\KD12.rar | Select-Object Length
           (Get-FileHash C:\kd\KD12.rar -Algorithm MD5).Hash
 
