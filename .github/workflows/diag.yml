@@ -22,25 +22,24 @@ jobs:
         shell: pwsh
         run: |
           & 'C:\Program Files\7-Zip\7z.exe' x C:\d\pkg.7z -oC:\d\x -y | Select-Object -Last 2
-          Get-ChildItem 'C:\d\x\3D Design' | Select-Object -First 6 Name
 
       - name: Scan
         shell: pwsh
         run: |
           $dir = 'C:\d\x\3D Design'
-          $h = & findstr /s /m /c:"00201061753377" "$dir\*.*" 2>$null
-          "phone_files=$(@($h).Count)"
-          @($h) | ForEach-Object { $_.Replace("$dir\", '') }
-          $h2 = & findstr /s /m /c:"81349571" "$dir\*.*" 2>$null
-          "quota_files=$(@($h2).Count)"
-          @($h2) | ForEach-Object { $_.Replace("$dir\", '') }
-          $h3 = & findstr /s /m /c:"ADMIN" "$dir\*.ini" "$dir\*.OTO" 2>$null
-          "admin_files=$(@($h3).Count)"
-          @($h3) | ForEach-Object { $_.Replace("$dir\", '') }
+          "--- space.ini lines with phone"
+          $enc = [System.Text.Encoding]::GetEncoding(1256)
+          $lines = [System.IO.File]::ReadAllText("$dir\space.ini", $enc) -split "`r`n"
+          $n = 0
+          foreach ($l in $lines) { if ($l.Contains('00201061753377')) { $n++; "$($n): $l" } }
+          "--- images over 10KB (excl Textures/AppliCats)"
           Add-Type -AssemblyName System.Drawing
-          "big_images:"
-          foreach ($f in (Get-ChildItem $dir -Recurse -File -Include *.bmp,*.jpg,*.png | Where-Object { $_.Length -gt 80000 -and $_.FullName -notmatch '\\Textures\\|\\Bmp\\|AppliCats' })) {
+          foreach ($f in (Get-ChildItem $dir -Recurse -File -Include *.bmp,*.jpg,*.jpeg,*.png,*.gif | Where-Object { $_.Length -gt 10000 -and $_.FullName -notmatch '\\Textures\\|AppliCats' })) {
             try { $im = [System.Drawing.Image]::FromFile($f.FullName); "$($f.FullName.Substring($dir.Length+1)) $($im.Width)x$($im.Height) $($f.Length)"; $im.Dispose() } catch {}
           }
+          "--- files named splash/present/ecran"
+          Get-ChildItem $dir -Recurse -File | Where-Object { $_.Name -match 'splash|present|ecran|demarr|welcome' } | ForEach-Object { $_.FullName.Substring($dir.Length+1) }
+          "--- dll/exe list with sizes"
+          Get-ChildItem $dir -File -Include *.dll,*.exe | ForEach-Object { "$($_.Name) $($_.Length)" }
           $global:LASTEXITCODE = 0
           exit 0
