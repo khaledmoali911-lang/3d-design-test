@@ -22,7 +22,7 @@ jobs:
           cmd /c copy /b C:\kd\part1+C:\kd\part2+C:\kd\part3+C:\kd\part4+C:\kd\part5 C:\kd\KD12.rar
           & 'C:\Program Files\7-Zip\7z.exe' x C:\kd\KD12.rar -oC:\kd\raw -y | Select-Object -Last 1
 
-      - name: Text-only space.ini + activate + open scene
+      - name: Probe - ini urls, menus, dialog keys
         shell: pwsh
         run: |
           $raw = 'C:\kd\raw\KD12\KD12'
@@ -30,23 +30,50 @@ jobs:
           $bytes = [System.IO.File]::ReadAllBytes($ini)
           $txt = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
           $lines = $txt -split "`r`n"
+          Write-Host "===== space.ini URL/portal-ish lines ====="
+          foreach ($ln in $lines) {
+            if ($ln -match '(?i)url|http|portal|page|serveur|server|www') { Write-Host "INI> $ln" }
+          }
+          Write-Host "===== space.ini first 40 lines ====="
+          $lines[0..39] | ForEach-Object { Write-Host "IN0> $_" }
           $out = @()
           foreach ($ln in $lines) {
             if ($ln.StartsWith('Title=')) { $out += 'Title=3D Design'; continue }
             if ($ln.StartsWith('Comment2D=')) { $out += 'Comment2D=BSEETEG'; continue }
             if ($ln.StartsWith('CommentEL=')) { $out += 'CommentEL=BSEETEG'; continue }
             if ($ln.StartsWith('Comment3D=')) { $out += 'Comment3D=BSEETEG'; continue }
+            if ($ln -match '^(?i)URL') { Write-Host "PATCHED> $ln -> about:blank"; $out += ($ln.Split('=')[0] + '=about:blank'); continue }
             $out += $ln
           }
           [System.IO.File]::WriteAllText($ini, ($out -join "`r`n"), [System.Text.Encoding]::GetEncoding(28591))
-          Write-Host "space.ini patched (no path rewrite)"
+          Write-Host "space.ini patched (text only)"
           Add-Type -AssemblyName System.Drawing
           Add-Type @"
-          using System; using System.Runtime.InteropServices;
-          public class K5 {
+          using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+          public class K7 {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr h);
+            [DllImport("user32.dll")] public static extern int GetMenuItemCount(IntPtr m);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetMenuStringW(IntPtr m, uint item, StringBuilder sb, int max, uint flags);
+            [DllImport("user32.dll")] public static extern IntPtr GetSubMenu(IntPtr m, int pos);
+            [DllImport("user32.dll")] public static extern uint GetMenuItemID(IntPtr m, int pos);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
             [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+            [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+            public static List<IntPtr> ForPid(uint pid) {
+              var res = new List<IntPtr>();
+              EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) res.Add(h); return true; }, IntPtr.Zero);
+              return res;
+            }
           }
           "@
           function Shot($path) {
@@ -57,27 +84,63 @@ jobs:
             $g.Dispose(); $b.Dispose()
           }
           function Click($x, $y) {
-            [void][K5]::SetCursorPos($x, $y)
+            [void][K7]::SetCursorPos($x, $y)
             Start-Sleep -Milliseconds 250
-            [K5]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
-            [K5]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
-            Start-Sleep -Milliseconds 600
+            [K7]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+            [K7]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 700
           }
           function TypeStr($s) {
             foreach ($ch in $s.ToCharArray()) {
               $c = [string]$ch
               if ($c -cmatch '[A-Z]') {
                 $vk = [byte][char]$c
-                [K5]::keybd_event(0x10, 0, 0, [IntPtr]::Zero)
-                [K5]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
-                [K5]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
-                [K5]::keybd_event(0x10, 0, 2, [IntPtr]::Zero)
+                [K7]::keybd_event(0x10, 0, 0, [IntPtr]::Zero)
+                [K7]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [K7]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+                [K7]::keybd_event(0x10, 0, 2, [IntPtr]::Zero)
               } elseif ($c -match '[0-9]') {
                 $vk = [byte](0x30 + [int]$c)
-                [K5]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
-                [K5]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+                [K7]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [K7]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
               }
               Start-Sleep -Milliseconds 110
+            }
+          }
+          function Key($vk) {
+            [K7]::keybd_event([byte]$vk, 0, 0, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 120
+            [K7]::keybd_event([byte]$vk, 0, 2, [IntPtr]::Zero)
+          }
+          function BigWin($proc) {
+            $best = [IntPtr]::Zero; $bestArea = 0
+            foreach ($h in [K7]::ForPid([uint32]$proc.Id)) {
+              $r = New-Object K7+RECT
+              [void][K7]::GetWindowRect($h, [ref]$r)
+              $a = ($r.R - $r.L) * ($r.B - $r.T)
+              if ($a -gt $bestArea) { $bestArea = $a; $best = $h }
+            }
+            return @($best, $bestArea)
+          }
+          function DumpMenus($h) {
+            $m = [K7]::GetMenu($h)
+            if ($m -eq [IntPtr]::Zero) { Write-Host "MENU> none (no standard menu)"; return }
+            $n = [K7]::GetMenuItemCount($m)
+            Write-Host "MENU> top items: $n"
+            for ($i = 0; $i -lt $n; $i++) {
+              $sb = New-Object System.Text.StringBuilder 256
+              [void][K7]::GetMenuStringW($m, [uint32]$i, $sb, 256, 0x400)
+              $sub = [K7]::GetSubMenu($m, $i)
+              $id = [K7]::GetMenuItemID($m, $i)
+              Write-Host "MENU> [$i] '$($sb.ToString())' id=$id sub=$sub"
+              if ($sub -ne [IntPtr]::Zero) {
+                $sn = [K7]::GetMenuItemCount($sub)
+                for ($j = 0; $j -lt $sn; $j++) {
+                  $sb2 = New-Object System.Text.StringBuilder 256
+                  [void][K7]::GetMenuStringW($sub, [uint32]$j, $sb2, 256, 0x400)
+                  Write-Host "MENU>   [$i.$j] '$($sb2.ToString())' id=$([K7]::GetMenuItemID($sub,$j))"
+                }
+              }
             }
           }
           try { Set-WinSystemLocale -SystemLocale ar-EG -ErrorAction Stop; Write-Host "locale set ar-EG" } catch { Write-Host "locale failed: $_" }
@@ -89,35 +152,44 @@ jobs:
           Click 535 408
           TypeStr 'NSPWKUDYTCKM'
           Start-Sleep -Milliseconds 300
-          [K5]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
-          [K5]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
-          Start-Sleep -Seconds 14
-          Shot 'C:\kd\x1_main.png'
-          Start-Sleep -Seconds 8
-          Shot 'C:\kd\x2_main2.png'
+          Key 0x0D
+          Start-Sleep -Seconds 16
+          $bw = BigWin $p
+          $hwnd = $bw[0]
+          Write-Host "main hwnd=$hwnd area=$($bw[1])"
+          Shot 'C:\kd\a1_main.png'
+          [void][K7]::SetForegroundWindow($hwnd)
+          Start-Sleep -Seconds 1
+          DumpMenus $hwnd
+          Start-Sleep -Seconds 6
+          Shot 'C:\kd\a2_main2.png'
           try { if (-not $p.HasExited) { $p.Kill() } } catch {}
-          Start-Sleep -Seconds 3
+          Start-Sleep -Seconds 4
           $scn = Get-ChildItem "$raw\scenes" -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 1
-          Write-Host "scene=$($scn.Name)"
+          Write-Host "scene=$($scn.Name) size=$($scn.Length)"
+          Write-Host "scenes count=$((Get-ChildItem "$raw\scenes" -Filter *.scn).Count)"
           $p2 = Start-Process -FilePath "$raw\kd_app.exe" -WorkingDirectory $raw -ArgumentList ('"' + $scn.FullName + '"') -PassThru
-          Start-Sleep -Seconds 30
-          Shot 'C:\kd\x3_scene.png'
-          [K5]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
-          [K5]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
-          Start-Sleep -Seconds 20
-          Shot 'C:\kd\x4_scene2.png'
-          [K5]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
-          [K5]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
-          Start-Sleep -Seconds 18
-          Shot 'C:\kd\x5_scene3.png'
-          [K5]::keybd_event(0x1B, 0, 0, [IntPtr]::Zero)
-          [K5]::keybd_event(0x1B, 0, 2, [IntPtr]::Zero)
-          Start-Sleep -Seconds 15
-          Shot 'C:\kd\x6_scene4.png'
+          Start-Sleep -Seconds 34
+          $bw2 = BigWin $p2
+          Write-Host "scene hwnd=$($bw2[0]) area=$($bw2[1])"
+          [void][K7]::SetForegroundWindow($bw2[0])
+          Start-Sleep -Seconds 1
+          Shot 'C:\kd\b1_scene.png'
+          Key 0x20
+          Start-Sleep -Seconds 6
+          Shot 'C:\kd\b2_space.png'
+          Key 0x0D
+          Start-Sleep -Seconds 8
+          Shot 'C:\kd\b3_enter.png'
+          Click 512 441
           Start-Sleep -Seconds 10
-          Shot 'C:\kd\x7_scene5.png'
+          Shot 'C:\kd\b4_clickyes.png'
+          Start-Sleep -Seconds 18
+          Shot 'C:\kd\b5_after.png'
+          Start-Sleep -Seconds 15
+          Shot 'C:\kd\b6_after2.png'
           try { if (-not $p2.HasExited) { $p2.Kill() } } catch {}
-          Get-ChildItem C:\kd\x*.png | Select-Object Name, Length
+          Get-ChildItem C:\kd\a*.png, C:\kd\b*.png | Select-Object Name, Length
 
       - name: Publish
         if: always()
@@ -125,7 +197,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          Get-ChildItem C:\kd\x*.png -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
-          gh release upload v1.0.3 C:\kd\x1_main.png C:\kd\x2_main2.png C:\kd\x3_scene.png C:\kd\x4_scene2.png C:\kd\x5_scene3.png C:\kd\x6_scene4.png C:\kd\x7_scene5.png --clobber --repo khaledmoali911-lang/3d-design-test
+          gh release upload v1.0.3 C:\kd\a1_main.png C:\kd\a2_main2.png C:\kd\b1_scene.png C:\kd\b2_space.png C:\kd\b3_enter.png C:\kd\b4_clickyes.png C:\kd\b5_after.png C:\kd\b6_after2.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
