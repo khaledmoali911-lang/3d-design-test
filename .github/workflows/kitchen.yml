@@ -36,20 +36,20 @@ jobs:
           }
           Get-ChildItem 'C:\kd\pkg\3D Design\scenes' -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 5 Name, Length
 
-      - name: Open scene and shoot
+      - name: Drive UI and shoot
         shell: pwsh
         run: |
           $dir = 'C:\kd\pkg\3D Design'
           $exe = Join-Path $dir 'kd_app.exe'
           $code = "${{ secrets.ACTIVATION_CODE }}"
+          Write-Host "scenes:"; Get-ChildItem "$dir\scenes" -File | Select-Object -First 8 Name, Length | Format-Table | Out-String | Write-Host
           Add-Type -AssemblyName System.Drawing
           Add-Type @"
-          using System; using System.Runtime.InteropServices; using System.Text;
+          using System; using System.Runtime.InteropServices;
           public class K {
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
             [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
-            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
           }
           "@
           function Shot($path) {
@@ -64,7 +64,7 @@ jobs:
             Start-Sleep -Milliseconds 300
             [K]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
             [K]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
-            Start-Sleep -Milliseconds 700
+            Start-Sleep -Milliseconds 800
           }
           function Key($vk) {
             [K]::keybd_event([byte]$vk, 0, 0, [IntPtr]::Zero)
@@ -92,38 +92,36 @@ jobs:
           try { Set-Culture ar-EG } catch {}
           try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP -Value '1256' -ErrorAction Stop } catch {}
           reg delete "HKCU\Software\Laudrin" /f 2>$null | Out-Null
-          $scn = Get-ChildItem "$dir\scenes" -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 1
-          Write-Host "scene=$($scn.Name) size=$($scn.Length)"
           $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
           Start-Sleep -Seconds 26
           Click 535 408
           TypeStr $code
           Start-Sleep -Milliseconds 400
           Key 0x0D
-          Start-Sleep -Seconds 20
-          Shot 'C:\kd\k1_main.png'
-          try { if (-not $p.HasExited) { $p.Kill() } } catch {}
-          Start-Sleep -Seconds 4
-          $p2 = Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList ('"' + $scn.FullName + '"') -PassThru
-          Start-Sleep -Seconds 34
-          Shot 'C:\kd\k2_scene.png'
-          Click 512 441
-          Start-Sleep -Seconds 8
-          Shot 'C:\kd\k3_yes.png'
-          Start-Sleep -Seconds 14
-          Shot 'C:\kd\k4_after.png'
-          Key 0x33
-          Start-Sleep -Seconds 8
-          Shot 'C:\kd\k5_key3.png'
-          Key 0x72
-          Start-Sleep -Seconds 8
-          Shot 'C:\kd\k6_f3.png'
-          Click 640 400
+          Start-Sleep -Seconds 18
+          Shot 'C:\kd\u0_main.png'
+          Click 150 139
+          Start-Sleep -Seconds 2
+          Shot 'C:\kd\u1_filemenu.png'
+          Click 175 166
           Start-Sleep -Seconds 3
-          Key 0x25
+          Shot 'C:\kd\u2_new.png'
+          Start-Sleep -Seconds 3
+          Shot 'C:\kd\u3_new2.png'
+          TypeStr 'Test'
+          Start-Sleep -Milliseconds 500
+          Key 0x0D
           Start-Sleep -Seconds 4
-          Shot 'C:\kd\k7_rot.png'
-          try { if (-not $p2.HasExited) { $p2.Kill() } } catch {}
+          Shot 'C:\kd\u4_named.png'
+          Click 429 139
+          Start-Sleep -Seconds 2
+          Shot 'C:\kd\u5_unitsmenu.png'
+          Click 455 166
+          Start-Sleep -Seconds 3
+          Shot 'C:\kd\u6_cat.png'
+          Start-Sleep -Seconds 4
+          Shot 'C:\kd\u7_cat2.png'
+          try { if (-not $p.HasExited) { $p.Kill() } } catch {}
           exit 0
 
       - name: Publish
@@ -132,6 +130,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v1.0.3 C:\kd\k1_main.png C:\kd\k2_scene.png C:\kd\k3_yes.png C:\kd\k4_after.png C:\kd\k5_key3.png C:\kd\k6_f3.png C:\kd\k7_rot.png --clobber --repo khaledmoali911-lang/3d-design-test
+          gh release upload v1.0.3 C:\kd\u0_main.png C:\kd\u1_filemenu.png C:\kd\u2_new.png C:\kd\u3_new2.png C:\kd\u4_named.png C:\kd\u5_unitsmenu.png C:\kd\u6_cat.png C:\kd\u7_cat2.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
