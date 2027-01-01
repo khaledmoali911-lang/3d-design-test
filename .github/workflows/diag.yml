@@ -7,7 +7,7 @@ on:
 permissions:
   contents: write
 jobs:
-  which2:
+  act:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -21,18 +21,29 @@ jobs:
           }
           cmd /c copy /b C:\kd\part1+C:\kd\part2+C:\kd\part3+C:\kd\part4+C:\kd\part5 C:\kd\KD12.rar
           & 'C:\Program Files\7-Zip\7z.exe' x C:\kd\KD12.rar -oC:\kd\raw -y | Select-Object -Last 1
-          Get-ChildItem C:\kd\raw\KD12\KD12 -Filter space.ini | Select-Object Length
 
-      - name: Space.ini field tests
+      - name: Text-only space.ini + activate + open scene
         shell: pwsh
         run: |
           $raw = 'C:\kd\raw\KD12\KD12'
           $ini = "$raw\space.ini"
-          Copy-Item $ini C:\kd\space.orig -Force
+          $bytes = [System.IO.File]::ReadAllBytes($ini)
+          $txt = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
+          $lines = $txt -split "`r`n"
+          $out = @()
+          foreach ($ln in $lines) {
+            if ($ln.StartsWith('Title=')) { $out += 'Title=3D Design'; continue }
+            if ($ln.StartsWith('Comment2D=')) { $out += 'Comment2D=BSEETEG'; continue }
+            if ($ln.StartsWith('CommentEL=')) { $out += 'CommentEL=BSEETEG'; continue }
+            if ($ln.StartsWith('Comment3D=')) { $out += 'Comment3D=BSEETEG'; continue }
+            $out += $ln
+          }
+          [System.IO.File]::WriteAllText($ini, ($out -join "`r`n"), [System.Text.Encoding]::GetEncoding(28591))
+          Write-Host "space.ini patched (no path rewrite)"
           Add-Type -AssemblyName System.Drawing
           Add-Type @"
           using System; using System.Runtime.InteropServices;
-          public class K4 {
+          public class K5 {
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
             [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
@@ -46,75 +57,64 @@ jobs:
             $g.Dispose(); $b.Dispose()
           }
           function Click($x, $y) {
-            [void][K4]::SetCursorPos($x, $y)
+            [void][K5]::SetCursorPos($x, $y)
             Start-Sleep -Milliseconds 250
-            [K4]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
-            [K4]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
-            Start-Sleep -Milliseconds 500
+            [K5]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+            [K5]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 600
           }
           function TypeStr($s) {
             foreach ($ch in $s.ToCharArray()) {
               $c = [string]$ch
               if ($c -cmatch '[A-Z]') {
                 $vk = [byte][char]$c
-                [K4]::keybd_event(0x10, 0, 0, [IntPtr]::Zero)
-                [K4]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
-                [K4]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
-                [K4]::keybd_event(0x10, 0, 2, [IntPtr]::Zero)
+                [K5]::keybd_event(0x10, 0, 0, [IntPtr]::Zero)
+                [K5]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [K5]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+                [K5]::keybd_event(0x10, 0, 2, [IntPtr]::Zero)
               } elseif ($c -match '[0-9]') {
                 $vk = [byte](0x30 + [int]$c)
-                [K4]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
-                [K4]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+                [K5]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [K5]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
               }
               Start-Sleep -Milliseconds 110
             }
           }
-          function EditIni($mode) {
-            $bytes = [System.IO.File]::ReadAllBytes($ini)
-            $txt = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
-            $lines = $txt -split "`r`n"
-            $out = @()
-            foreach ($ln in $lines) {
-              if ($mode -eq 'title' -and $ln.StartsWith('Title=')) { $out += 'Title=3D Design'; continue }
-              if ($mode -eq 'comment' -and $ln.StartsWith('Comment2D=')) { $out += 'Comment2D=BSEETEG'; continue }
-              if ($mode -eq 'comment' -and $ln.StartsWith('CommentEL=')) { $out += 'CommentEL=BSEETEG'; continue }
-              if ($mode -eq 'comment' -and $ln.StartsWith('Comment3D=')) { $out += 'Comment3D=BSEETEG'; continue }
-              if ($mode -eq 'toolbar' -and $ln.StartsWith('Toolbar_')) { $out += ('Toolbar_3D Design=' + $ln.Split('=',2)[1]); continue }
-              $out += $ln
-            }
-            [System.IO.File]::WriteAllText($ini, ($out -join "`r`n"), [System.Text.Encoding]::GetEncoding(28591))
-          }
-          function TryIt($label) {
-            reg delete "HKCU\Software\Laudrin" /f 2>$null | Out-Null
-            Start-Sleep -Milliseconds 500
-            $p = Start-Process -FilePath "$raw\kd_app.exe" -WorkingDirectory $raw -PassThru
-            Start-Sleep -Seconds 26
-            Click 535 408
-            TypeStr 'NSPWKUDYTCKM'
-            Start-Sleep -Milliseconds 300
-            [K4]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
-            [K4]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
-            Start-Sleep -Seconds 9
-            Shot "C:\kd\w_$label.png"
-            if (-not $p.HasExited) { $p.Kill() }
-            Start-Sleep -Seconds 3
-          }
-          EditIni 'title'
-          TryIt 'title'
-          Copy-Item C:\kd\space.orig $ini -Force
-          EditIni 'comment'
-          TryIt 'comment'
-          Copy-Item C:\kd\space.orig $ini -Force
-          EditIni 'toolbar'
-          TryIt 'toolbar'
-          Copy-Item C:\kd\space.orig $ini -Force
-          Get-ChildItem C:\kd\w_*.png | Select-Object Name, Length
+          try { Set-WinSystemLocale -SystemLocale ar-EG -ErrorAction Stop; Write-Host "locale set ar-EG" } catch { Write-Host "locale failed: $_" }
+          try { Set-Culture ar-EG } catch {}
+          try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP -Value '1256' -ErrorAction Stop; Write-Host "ACP set 1256" } catch { Write-Host "ACP failed" }
+          reg delete "HKCU\Software\Laudrin" /f 2>$null | Out-Null
+          $p = Start-Process -FilePath "$raw\kd_app.exe" -WorkingDirectory $raw -PassThru
+          Start-Sleep -Seconds 26
+          Click 535 408
+          TypeStr 'NSPWKUDYTCKM'
+          Start-Sleep -Milliseconds 300
+          [K5]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
+          [K5]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
+          Start-Sleep -Seconds 14
+          Shot 'C:\kd\x1_main.png'
+          Start-Sleep -Seconds 8
+          Shot 'C:\kd\x2_main2.png'
+          if (-not $p.HasExited) { $p.Kill() }
+          Start-Sleep -Seconds 3
+          $scn = Get-ChildItem "$raw\scenes" -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 1
+          Write-Host "scene=$($scn.Name)"
+          $p2 = Start-Process -FilePath "$raw\kd_app.exe" -WorkingDirectory $raw -ArgumentList ('"' + $scn.FullName + '"') -PassThru
+          Start-Sleep -Seconds 30
+          Shot 'C:\kd\x3_scene.png'
+          Click 525 463
+          Start-Sleep -Seconds 20
+          Shot 'C:\kd\x4_scene2.png'
+          Start-Sleep -Seconds 10
+          Shot 'C:\kd\x5_scene3.png'
+          if (-not $p2.HasExited) { $p2.Kill() }
+          Get-ChildItem C:\kd\x*.png | Select-Object Name, Length
 
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v1.0.3 C:\kd\w_title.png C:\kd\w_comment.png C:\kd\w_toolbar.png --clobber --repo khaledmoali911-lang/3d-design-test
+          gh release upload v1.0.3 C:\kd\x1_main.png C:\kd\x2_main2.png C:\kd\x3_scene.png C:\kd\x4_scene2.png C:\kd\x5_scene3.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
