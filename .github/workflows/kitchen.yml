@@ -45,13 +45,35 @@ jobs:
           Write-Host "scenes:"; Get-ChildItem "$dir\scenes" -File | Select-Object -First 8 Name, Length | Format-Table | Out-String | Write-Host
           Add-Type -AssemblyName System.Drawing
           Add-Type @"
-          using System; using System.Runtime.InteropServices;
+          using System; using System.Runtime.InteropServices; using System.Text;
           public class K {
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
             [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+            public struct RECT { public int L, T, R, B; }
           }
           "@
+          function BigWin($procId) {
+            $script:bestH = [IntPtr]::Zero; $script:bestA = 0
+            $cb = [K+EnumProc]{ param($h,$l)
+              $p = 0; [void][K]::GetWindowThreadProcessId($h, [ref]$p)
+              if ($p -eq $procId) {
+                $r = New-Object K+RECT; [void][K]::GetWindowRect($h, [ref]$r)
+                $a = ($r.R - $r.L) * ($r.B - $r.T)
+                if ($a -gt $script:bestA) { $script:bestA = $a; $script:bestH = $h }
+              }
+              return $true }
+            [void][K]::EnumWindows($cb, [IntPtr]::Zero)
+            return $script:bestH
+          }
           function Shot($path) {
             $b = New-Object System.Drawing.Bitmap 1280, 800
             $g = [System.Drawing.Graphics]::FromImage($b)
@@ -100,6 +122,16 @@ jobs:
           Key 0x0D
           Start-Sleep -Seconds 18
           Shot 'C:\kd\u0_main.png'
+          $h = BigWin $p.Id
+          Write-Host "hwnd=$h"
+          [void][K]::ShowWindow($h, 9)
+          [void][K]::SetForegroundWindow($h)
+          Start-Sleep -Seconds 2
+          Click 640 700
+          Start-Sleep -Seconds 1
+          Click 150 139
+          Start-Sleep -Seconds 2
+          Shot 'C:\kd\u0b_focus_menu.png'
           [K]::keybd_event(0x12, 0, 0, [IntPtr]::Zero)
           [K]::keybd_event(0x46, 0, 0, [IntPtr]::Zero)
           [K]::keybd_event(0x46, 0, 2, [IntPtr]::Zero)
@@ -139,6 +171,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v1.0.3 C:\kd\u0_main.png C:\kd\u1_altf.png C:\kd\u2_f10.png C:\kd\u3_down.png C:\kd\u4_down2.png C:\kd\u5_enter.png C:\kd\u6_tb224.png C:\kd\u7_tb251.png C:\kd\u8_tb280.png --clobber --repo khaledmoali911-lang/3d-design-test
+          gh release upload v1.0.3 C:\kd\u0b_focus_menu.png C:\kd\u0_main.png C:\kd\u1_altf.png C:\kd\u2_f10.png C:\kd\u3_down.png C:\kd\u4_down2.png C:\kd\u5_enter.png C:\kd\u6_tb224.png C:\kd\u7_tb251.png C:\kd\u8_tb280.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
