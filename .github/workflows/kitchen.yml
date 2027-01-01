@@ -132,16 +132,21 @@ jobs:
           Click 150 139
           Start-Sleep -Seconds 3
           Shot 'C:\kd\v1_mobiscript.png'
-          Click 172 92
+          Click 348 114
           Start-Sleep -Seconds 2
           Shot 'C:\kd\v2_catmenu.png'
-          Click 200 115
-          Start-Sleep -Seconds 3
-          Shot 'C:\kd\v3_catlist.png'
-          Click 245 114
+          Start-Sleep -Seconds 1
+          Key 0x28
+          Start-Sleep -Seconds 1
+          Key 0x28
+          Start-Sleep -Seconds 1
+          Key 0x28
           Start-Sleep -Seconds 2
-          Shot 'C:\kd\v4_dropdown.png'
+          Shot 'C:\kd\v3_catlist.png'
+          Key 0x0D
           Start-Sleep -Seconds 3
+          Shot 'C:\kd\v4_dropdown.png'
+          Start-Sleep -Seconds 2
           Shot 'C:\kd\v5_after.png'
 
           try { if (-not $p.HasExited) { $p.Kill() } } catch {}
