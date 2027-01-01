@@ -345,6 +345,29 @@ jobs:
           $global:LASTEXITCODE = 0
           exit 0
 
+      - name: Diagnostics
+        if: ${{ contains(github.event.head_commit.message, '[diag]') }}
+        shell: pwsh
+        run: |
+          $dir = 'C:\kd\out\3D Design'
+          $log = 'C:\kd\result6.txt'
+          $hits = & findstr /s /m /c:"00201061753377" "$dir\*.*" 2>$null
+          "phone_files=$(@($hits).Count)" | Out-File $log -Encoding utf8
+          @($hits) | ForEach-Object { $_.Replace("$dir\", '') } | Out-File $log -Append -Encoding utf8
+          $hits2 = & findstr /s /m /c:"81349571" "$dir\*.*" 2>$null
+          "quota_files=$(@($hits2).Count)" | Out-File $log -Append -Encoding utf8
+          @($hits2) | ForEach-Object { $_.Replace("$dir\", '') } | Out-File $log -Append -Encoding utf8
+          Add-Type -AssemblyName System.Drawing
+          $imgs = @()
+          foreach ($f in (Get-ChildItem $dir -Recurse -File -Include *.bmp,*.jpg,*.png | Where-Object { $_.Length -gt 80000 -and $_.FullName -notmatch '\\Textures\\|\\Bmp\\|AppliCats' })) {
+            try { $im = [System.Drawing.Image]::FromFile($f.FullName); $imgs += "$($f.FullName.Substring($dir.Length+1)) $($im.Width)x$($im.Height) $($f.Length)"; $im.Dispose() } catch {}
+          }
+          "big_images=$($imgs.Count)" | Out-File $log -Append -Encoding utf8
+          $imgs | Out-File $log -Append -Encoding utf8
+          Get-Content $log
+          $global:LASTEXITCODE = 0
+          exit 0
+
       - name: Publish shots
         if: ${{ contains(github.event.head_commit.message, '[activate]') }}
         shell: pwsh
@@ -358,7 +381,7 @@ jobs:
           exit 0
 
       - name: Compress single archive
-        if: ${{ !contains(github.event.head_commit.message, '[activate]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[activate]') && !contains(github.event.head_commit.message, '[diag]') }}
         shell: pwsh
         run: |
           cd C:\kd\out
@@ -369,7 +392,7 @@ jobs:
           exit 0
 
       - name: Verify archive
-        if: ${{ !contains(github.event.head_commit.message, '[activate]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[activate]') && !contains(github.event.head_commit.message, '[diag]') }}
         shell: pwsh
         run: |
           $a = 'C:\kd\out\3D-Design-Portable.7z'
@@ -393,7 +416,7 @@ jobs:
           exit 0
 
       - name: Upload to filebin
-        if: ${{ !contains(github.event.head_commit.message, '[activate]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[activate]') && !contains(github.event.head_commit.message, '[diag]') }}
         shell: pwsh
         run: |
           $a = 'C:\kd\out\3D-Design-Portable.7z'
