@@ -5,42 +5,100 @@ on:
       - '.github/workflows/diag.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
-  scan:
+  clean:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
-      - name: Download and extract package
+      - name: Download raw source
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path C:\d | Out-Null
-          curl.exe -L --retry 3 --max-time 600 -o C:\d\pkg.7z https://github.com/khaledmoali911-lang/3d-design-test/releases/download/v1.0.3/3D-Design-Portable.7z
-          & 'C:\Program Files\7-Zip\7z.exe' x C:\d\pkg.7z -oC:\d\x -y | Select-Object -Last 2
+          New-Item -ItemType Directory -Force -Path C:\kd | Out-Null
+          foreach ($i in 1..5) {
+            $n = 'kd12.rar.part00' + ($i - 1)
+            curl.exe -L --retry 3 --max-time 900 -o "C:\kd\part$i" "https://filebin.net/kd12src2027/$n"
+            Get-Item "C:\kd\part$i" | Select-Object Name, Length
+          }
+          cmd /c copy /b C:\kd\part1+C:\kd\part2+C:\kd\part3+C:\kd\part4+C:\kd\part5 C:\kd\KD12.rar
+          Get-Item C:\kd\KD12.rar | Select-Object Length
+          (Get-FileHash C:\kd\KD12.rar -Algorithm MD5).Hash
 
-      - name: Registry before launch
+      - name: Extract raw
         shell: pwsh
         run: |
-          Write-Host "=== HKCU Laudrin BEFORE"
-          reg query "HKCU\Software\Laudrin" /s 2>&1 | Select-Object -First 60
+          & 'C:\Program Files\7-Zip\7z.exe' x C:\kd\KD12.rar -oC:\kd\raw -y | Select-Object -Last 2
+          Get-ChildItem C:\kd\raw\KD12\KD12 | Select-Object -First 6 Name
 
-      - name: Launch and dump registry
+      - name: Clean activation test
         shell: pwsh
         run: |
-          $dir = 'C:\d\x\3D Design'
+          $dir = 'C:\kd\raw\KD12\KD12'
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public class K2 {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+            public struct RECT { public int L, T, R, B; }
+          }
+          "@
+          function Shot($path) {
+            $b = New-Object System.Drawing.Bitmap 1280, 800
+            $g = [System.Drawing.Graphics]::FromImage($b)
+            $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
+            $b.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $b.Dispose()
+          }
+          function Click($x, $y) {
+            [void][K2]::SetCursorPos($x, $y)
+            Start-Sleep -Milliseconds 250
+            [K2]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+            [K2]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 500
+          }
+          function TypeStr($s) {
+            foreach ($ch in $s.ToCharArray()) {
+              $c = [string]$ch
+              if ($c -cmatch '[A-Z]') {
+                $vk = [byte][char]$c
+                [K2]::keybd_event(0x10, 0, 0, [IntPtr]::Zero)
+                [K2]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [K2]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+                [K2]::keybd_event(0x10, 0, 2, [IntPtr]::Zero)
+              } elseif ($c -match '[0-9]') {
+                $vk = [byte](0x30 + [int]$c)
+                [K2]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [K2]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+              }
+              Start-Sleep -Milliseconds 120
+            }
+          }
           $p = Start-Process -FilePath "$dir\kd_app.exe" -WorkingDirectory $dir -PassThru
-          Start-Sleep -Seconds 22
+          Start-Sleep -Seconds 28
+          Shot 'C:\kd\c1_dialog.png'
+          Click 535 408
+          TypeStr 'NSPWKUDYTCKM'
+          Start-Sleep -Milliseconds 400
+          Shot 'C:\kd\c2_typed.png'
+          [K2]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
+          [K2]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
+          Start-Sleep -Seconds 10
+          Shot 'C:\kd\c3_after.png'
           if (-not $p.HasExited) { $p.Kill() }
-          Start-Sleep -Seconds 2
-          Write-Host "=== HKCU Laudrin AFTER"
-          reg query "HKCU\Software\Laudrin" /s 2>&1
-          Write-Host "=== HKCU Laudrin 32-bit view"
-          reg query "HKCU\Software\Laudrin" /s /reg:32 2>&1 | Select-Object -First 40
-          Write-Host "=== space.ini keys that changed"
-          Get-Content "$dir\space.ini" | Select-String -Pattern 'Key|Cle|Code|Activ|Licen|Serie|Demo|Essai|Trial|User|Pass' | Select-Object -First 40
-          Write-Host "=== INSITU.xml head"
-          Get-Content "$dir\INSITU.xml" -TotalCount 15
-          Write-Host "=== scenes Key log"
-          Get-ChildItem "$dir\scenes" -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -TotalCount 20 }
+          Get-ChildItem C:\kd\c*.png | Select-Object Name, Length
+
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v1.0.3 C:\kd\c1_dialog.png C:\kd\c2_typed.png C:\kd\c3_after.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
