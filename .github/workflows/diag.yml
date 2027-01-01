@@ -95,7 +95,7 @@ jobs:
           Shot 'C:\kd\x1_main.png'
           Start-Sleep -Seconds 8
           Shot 'C:\kd\x2_main2.png'
-          if (-not $p.HasExited) { $p.Kill() }
+          try { if (-not $p.HasExited) { $p.Kill() } } catch {}
           Start-Sleep -Seconds 3
           $scn = Get-ChildItem "$raw\scenes" -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 1
           Write-Host "scene=$($scn.Name)"
@@ -107,14 +107,16 @@ jobs:
           Shot 'C:\kd\x4_scene2.png'
           Start-Sleep -Seconds 10
           Shot 'C:\kd\x5_scene3.png'
-          if (-not $p2.HasExited) { $p2.Kill() }
+          try { if (-not $p2.HasExited) { $p2.Kill() } } catch {}
           Get-ChildItem C:\kd\x*.png | Select-Object Name, Length
 
       - name: Publish
+        if: always()
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          Get-ChildItem C:\kd\x*.png -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
           gh release upload v1.0.3 C:\kd\x1_main.png C:\kd\x2_main2.png C:\kd\x3_scene.png C:\kd\x4_scene2.png C:\kd\x5_scene3.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
