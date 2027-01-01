@@ -156,7 +156,7 @@ jobs:
           print('phone_left=', txt.count(phone))
           for ln in txt.split(b'\r\n'):
               if ln.startswith(b'Title=') or ln.startswith(b'Toolbar_') or ln.startswith(b'Comment'):
-                  print(ln.decode('cp1256', 'replace')[:90])
+                  print(ln.decode('cp1256', 'replace')[:90].encode('ascii', 'ignore').decode())
 
       - name: Test the program
         shell: pwsh
