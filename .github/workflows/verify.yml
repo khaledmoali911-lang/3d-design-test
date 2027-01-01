@@ -1,0 +1,107 @@
+name: verify
+on:
+  push:
+    paths:
+      - '.github/workflows/verify.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  act:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download final package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\kd | Out-Null
+          curl.exe -L --retry 3 --max-time 900 -o "C:\kd\final.7z" "https://github.com/khaledmoali911-lang/3d-design-test/releases/download/v1.0.4/3D-Design-Portable.7z"
+          Get-Item C:\kd\final.7z | Select-Object Length
+          & 'C:\Program Files\7-Zip\7z.exe' x C:\kd\final.7z -oC:\kd\pkg -y | Select-Object -Last 1
+          Get-ChildItem C:\kd\pkg | Select-Object Name
+
+      - name: Activate final package
+        shell: pwsh
+        run: |
+          $dir = (Get-ChildItem C:\kd\pkg -Directory | Select-Object -First 1).FullName
+          Write-Host "dir=$dir"
+          $exe = Join-Path $dir 'kd_app.exe'
+          $code = "${{ secrets.ACTIVATION_CODE }}"
+          $log = 'C:\kd\v.txt'
+          "code_present=$([bool]$code)" | Out-File $log -Encoding utf8
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System; using System.Runtime.InteropServices; using System.Text;
+          public class V {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+            public struct RECT { public int L, T, R, B; }
+          }
+          "@
+          function Shot($path) {
+            $b = New-Object System.Drawing.Bitmap 1280, 800
+            $g = [System.Drawing.Graphics]::FromImage($b)
+            $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
+            $b.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $b.Dispose()
+          }
+          function Click($x, $y) {
+            [void][V]::SetCursorPos($x, $y)
+            Start-Sleep -Milliseconds 300
+            [V]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+            [V]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 700
+          }
+          function TypeStr($s) {
+            foreach ($ch in $s.ToCharArray()) {
+              $c = [string]$ch
+              if ($c -cmatch '[A-Z]') {
+                $vk = [byte][char]$c
+                [V]::keybd_event(0x10, 0, 0, [IntPtr]::Zero)
+                [V]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [V]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+                [V]::keybd_event(0x10, 0, 2, [IntPtr]::Zero)
+              } elseif ($c -match '[0-9]') {
+                $vk = [byte](0x30 + [int]$c)
+                [V]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [V]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+              }
+              Start-Sleep -Milliseconds 110
+            }
+          }
+          try { Set-WinSystemLocale -SystemLocale ar-EG -ErrorAction Stop; Write-Host "locale ar-EG" } catch { Write-Host "locale failed" }
+          try { Set-Culture ar-EG } catch {}
+          try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP -Value '1256' -ErrorAction Stop; Write-Host "ACP 1256" } catch { Write-Host "ACP failed" }
+          reg delete "HKCU\Software\Laudrin" /f 2>$null | Out-Null
+          $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+          Start-Sleep -Seconds 28
+          Shot 'C:\kd\v1_dialog.png'
+          Click 535 408
+          TypeStr $code
+          Start-Sleep -Milliseconds 400
+          [V]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
+          [V]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
+          Start-Sleep -Seconds 16
+          Shot 'C:\kd\v2_after.png'
+          Start-Sleep -Seconds 10
+          Shot 'C:\kd\v3_after2.png'
+          $reg = Get-ChildItem 'HKCU:\Software\Laudrin' -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+          "reg_keys=$($reg -join '|')" | Out-File $log -Append -Encoding utf8
+          try { if (-not $p.HasExited) { $p.Kill() } } catch {}
+          Get-Content $log
+
+      - name: Publish
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v1.0.3 C:\kd\v1_dialog.png C:\kd\v2_after.png C:\kd\v3_after2.png --clobber --repo khaledmoali911-lang/3d-design-test
+          $global:LASTEXITCODE = 0
+          exit 0
