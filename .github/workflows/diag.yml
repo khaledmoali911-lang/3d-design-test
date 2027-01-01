@@ -102,17 +102,19 @@ jobs:
           $p2 = Start-Process -FilePath "$raw\kd_app.exe" -WorkingDirectory $raw -ArgumentList ('"' + $scn.FullName + '"') -PassThru
           Start-Sleep -Seconds 30
           Shot 'C:\kd\x3_scene.png'
-          Click 525 463
-          Start-Sleep -Seconds 22
+          [K5]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
+          [K5]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
+          Start-Sleep -Seconds 20
           Shot 'C:\kd\x4_scene2.png'
-          Click 611 463
-          Start-Sleep -Seconds 15
+          [K5]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
+          [K5]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
+          Start-Sleep -Seconds 18
           Shot 'C:\kd\x5_scene3.png'
-          [K5]::keybd_event(0x74, 0, 0, [IntPtr]::Zero)
-          [K5]::keybd_event(0x74, 0, 2, [IntPtr]::Zero)
-          Start-Sleep -Seconds 12
+          [K5]::keybd_event(0x1B, 0, 0, [IntPtr]::Zero)
+          [K5]::keybd_event(0x1B, 0, 2, [IntPtr]::Zero)
+          Start-Sleep -Seconds 15
           Shot 'C:\kd\x6_scene4.png'
-          Start-Sleep -Seconds 8
+          Start-Sleep -Seconds 10
           Shot 'C:\kd\x7_scene5.png'
           try { if (-not $p2.HasExited) { $p2.Kill() } } catch {}
           Get-ChildItem C:\kd\x*.png | Select-Object Name, Length
