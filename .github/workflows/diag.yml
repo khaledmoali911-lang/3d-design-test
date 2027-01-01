@@ -32,7 +32,7 @@ jobs:
             $b = New-Object System.Drawing.Bitmap 1280, 800
             $g = [System.Drawing.Graphics]::FromImage($b)
             $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
-            $b.Save("C:\d\splash_$i.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $b.Save("C:\d\splash_$($i).png", [System.Drawing.Imaging.ImageFormat]::Png)
             $g.Dispose(); $b.Dispose()
           }
           Start-Sleep -Seconds 12
