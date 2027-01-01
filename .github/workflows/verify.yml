@@ -22,7 +22,7 @@ jobs:
           Write-Host "===== candidate keys in shipped space.ini ====="
           Get-Content $ini | Select-String '(?i)^(URL|Last|File|Scene|Home|Start|InSitu|Portal|Welcome|Page)' | ForEach-Object { Write-Host "K> $($_.Line)" }
 
-      - name: Activate and diff ini
+      - name: Activate then second launch
         shell: pwsh
         run: |
           $dir = 'C:\kd\pkg\3D Design'
@@ -81,44 +81,30 @@ jobs:
               Start-Sleep -Milliseconds 110
             }
           }
-          function Titles($procId) {
-            $list = New-Object System.Collections.Generic.List[string]
-            $cb = [V+EnumProc]{ param($h,$l)
-              $p = 0; [void][V]::GetWindowThreadProcessId($h, [ref]$p)
-              if ($p -eq $procId) {
-                $sb = New-Object System.Text.StringBuilder 256
-                [void][V]::GetWindowTextW($h, $sb, 256)
-                $r = New-Object V+RECT; [void][V]::GetWindowRect($h, [ref]$r)
-                $list.Add("$($sb.ToString())|$($r.L),$($r.T),$($r.R),$($r.B)")
-              }
-              return $true }
-            [void][V]::EnumWindows($cb, [IntPtr]::Zero)
-            return $list
-          }
           try { Set-WinSystemLocale -SystemLocale ar-EG -ErrorAction Stop } catch {}
           try { Set-Culture ar-EG } catch {}
           try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP -Value '1256' -ErrorAction Stop } catch {}
           reg delete "HKCU\Software\Laudrin" /f 2>$null | Out-Null
           $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
           Start-Sleep -Seconds 28
-          Shot 'C:\kd\c1_before.png'
+          Shot 'C:\kd\d1_before.png'
           Click 535 408
           TypeStr $code
           Start-Sleep -Milliseconds 400
           Key 0x0D
           Start-Sleep -Seconds 18
-          Shot 'C:\kd\c2_after.png'
-          foreach ($t in (Titles $p.Id)) { Write-Host "WIN> $t" }
-          Start-Sleep -Seconds 6
-          Copy-Item $ini 'C:\kd\ini.after' -Force
-          Shot 'C:\kd\c3_after2.png'
+          Shot 'C:\kd\d2_after.png'
+          Copy-Item $ini 'C:\kd\ini2.txt' -Force
+          Get-Content $ini | Select-String 'NoTemp' | ForEach-Object { Write-Host "NT> $($_.Line)" }
           try { if (-not $p.HasExited) { $p.Kill() } } catch {}
-          Write-Host "===== diff ini.orig vs ini.after ====="
-          $a = Get-Content 'C:\kd\ini.orig'
-          $b = Get-Content 'C:\kd\ini.after'
-          "orig_lines=$($a.Count) after_lines=$($b.Count)" | Write-Host
-          Compare-Object $a $b | ForEach-Object { Write-Host "$($_.SideIndicator) $($_.InputObject)" }
-          Copy-Item 'C:\kd\ini.after' 'C:\kd\ini_after.txt' -Force
+          Start-Sleep -Seconds 4
+          $p2 = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+          Start-Sleep -Seconds 26
+          Shot 'C:\kd\d3_second.png'
+          Start-Sleep -Seconds 10
+          Shot 'C:\kd\d4_second2.png'
+          Get-Content $ini | Select-String 'NoTemp' | ForEach-Object { Write-Host "NT2> $($_.Line)" }
+          try { if (-not $p2.HasExited) { $p2.Kill() } } catch {}
           exit 0
 
       - name: Publish
@@ -127,6 +113,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v1.0.3 C:\kd\c1_before.png C:\kd\c2_after.png C:\kd\c3_after2.png C:\kd\ini_after.txt --clobber --repo khaledmoali911-lang/3d-design-test
+          gh release upload v1.0.3 C:\kd\d1_before.png C:\kd\d2_after.png C:\kd\d3_second.png C:\kd\d4_second2.png C:\kd\ini2.txt --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
