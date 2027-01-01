@@ -119,8 +119,9 @@ jobs:
               Get-Content $p | Select-String 'URL_Portal' | ForEach-Object { Write-Host "P> $($_.Line)" }
             }
           }
-          curl.exe -sL -o "$dir\WELCOME.JPG" "https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/welcome.jpg"
-          Get-Item "$dir\WELCOME.JPG" | Select-Object Length
+          $w = Join-Path $dir 'WELCOME.JPG'
+          curl.exe -fL -o $w "https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/welcome.jpg"
+          if (Test-Path $w) { Write-Host "splash bytes: $((Get-Item $w).Length)" } else { Write-Host "splash download FAILED" }
 
       - name: Fix space.ini identity
         shell: python
