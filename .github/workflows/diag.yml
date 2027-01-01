@@ -16,7 +16,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path C:\kd | Out-Null
           foreach ($i in 1..5) {
-            $n = 'kd12.rar.part00' + ($i - 1)
+            $n = 'kd12.rar.00' + $i
             curl.exe -L --retry 3 --max-time 900 -o "C:\kd\part$i" "https://filebin.net/kd12src2027/$n"
             Get-Item "C:\kd\part$i" | Select-Object Name, Length
           }
