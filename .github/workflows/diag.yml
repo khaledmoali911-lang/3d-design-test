@@ -5,7 +5,7 @@ on:
       - '.github/workflows/diag.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   scan:
     runs-on: windows-latest
@@ -23,23 +23,41 @@ jobs:
         run: |
           & 'C:\Program Files\7-Zip\7z.exe' x C:\d\pkg.7z -oC:\d\x -y | Select-Object -Last 2
 
-      - name: Scan
+      - name: Replace welcome image and launch
         shell: pwsh
         run: |
           $dir = 'C:\d\x\3D Design'
-          "--- space.ini lines with phone"
-          $enc = [System.Text.Encoding]::GetEncoding(1256)
-          $lines = [System.IO.File]::ReadAllText("$dir\space.ini", $enc) -split "`r`n"
-          $n = 0
-          foreach ($l in $lines) { if ($l.Contains('00201061753377')) { $n++; "$($n): $l" } }
-          "--- images over 10KB (excl Textures/AppliCats)"
           Add-Type -AssemblyName System.Drawing
-          foreach ($f in (Get-ChildItem $dir -Recurse -File -Include *.bmp,*.jpg,*.jpeg,*.png,*.gif | Where-Object { $_.Length -gt 10000 -and $_.FullName -notmatch '\\Textures\\|AppliCats' })) {
-            try { $im = [System.Drawing.Image]::FromFile($f.FullName); "$($f.FullName.Substring($dir.Length+1)) $($im.Width)x$($im.Height) $($f.Length)"; $im.Dispose() } catch {}
-          }
-          "--- files named splash/present/ecran"
-          Get-ChildItem $dir -Recurse -File | Where-Object { $_.Name -match 'splash|present|ecran|demarr|welcome' } | ForEach-Object { $_.FullName.Substring($dir.Length+1) }
-          "--- dll/exe list with sizes"
-          Get-ChildItem $dir -File -Include *.dll,*.exe | ForEach-Object { "$($_.Name) $($_.Length)" }
+          $w = 160; $h = 107
+          try {
+            $src = [System.Drawing.Image]::FromFile("$dir\WELCOME.JPG")
+            $w = $src.Width; $h = $src.Height; $src.Dispose()
+          } catch {}
+          "orig_welcome=${w}x${h}"
+          $bmp = New-Object System.Drawing.Bitmap $w, $h
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.Clear([System.Drawing.Color]::Magenta)
+          $f = New-Object System.Drawing.Font('Arial', 14, [System.Drawing.FontStyle]::Bold)
+          $g.DrawString('TEST', $f, [System.Drawing.Brushes]::White, 4, 30)
+          $g.Dispose()
+          $bmp.Save("$dir\WELCOME.JPG", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          $bmp.Dispose()
+          "replaced=$(Test-Path "$dir\WELCOME.JPG")"
+          $p = Start-Process -FilePath "$dir\kd_app.exe" -WorkingDirectory $dir -PassThru
+          Start-Sleep -Seconds 18
+          $b2 = New-Object System.Drawing.Bitmap 1280, 800
+          $g2 = [System.Drawing.Graphics]::FromImage($b2)
+          $g2.CopyFromScreen(0, 0, 0, 0, $b2.Size)
+          $b2.Save('C:\d\welcome_test.png', [System.Drawing.Imaging.ImageFormat]::Png)
+          $g2.Dispose(); $b2.Dispose()
+          if (-not $p.HasExited) { $p.Kill() }
+          Get-Item C:\d\welcome_test.png | Select-Object Length
+
+      - name: Publish screenshot
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v1.0.3 C:\d\welcome_test.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
