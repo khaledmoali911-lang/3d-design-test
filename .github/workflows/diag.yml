@@ -11,44 +11,132 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - name: Download built package
+      - name: Download and extract package
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path C:\d | Out-Null
           curl.exe -L --retry 3 --max-time 600 -o C:\d\pkg.7z https://github.com/khaledmoali911-lang/3d-design-test/releases/download/v1.0.3/3D-Design-Portable.7z
-          Get-Item C:\d\pkg.7z | Select-Object Length
+          & 'C:\Program Files\7-Zip\7z.exe' x C:\d\pkg.7z -oC:\d\x -y | Select-Object -Last 2
+          Get-ChildItem 'C:\d\x\3D Design' -Filter kd_app.exe | Select-Object Name, Length
 
-      - name: Extract and swap splash
+      - name: Activation attempts
         shell: pwsh
         run: |
-          & 'C:\Program Files\7-Zip\7z.exe' x C:\d\pkg.7z -oC:\d\x -y | Select-Object -Last 2
           $dir = 'C:\d\x\3D Design'
-          curl.exe -L --max-time 60 -o "$dir\WELCOME.JPG" https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/welcome-3d.jpg
-          Get-Item "$dir\WELCOME.JPG" | Select-Object Length
-          $p = Start-Process -FilePath "$dir\kd_app.exe" -WorkingDirectory $dir -PassThru
           Add-Type -AssemblyName System.Drawing
-          foreach ($i in 1..3) {
-            Start-Sleep -Seconds 4
+          Add-Type @"
+          using System; using System.Runtime.InteropServices; using System.Text;
+          public class K {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+            public struct RECT { public int L, T, R, B; }
+          }
+          "@
+          function Shot($path) {
             $b = New-Object System.Drawing.Bitmap 1280, 800
             $g = [System.Drawing.Graphics]::FromImage($b)
             $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
-            $b.Save("C:\d\splash_$($i).png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $b.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
             $g.Dispose(); $b.Dispose()
           }
-          Start-Sleep -Seconds 12
-          $b = New-Object System.Drawing.Bitmap 1280, 800
-          $g = [System.Drawing.Graphics]::FromImage($b)
-          $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
-          $b.Save('C:\d\splash_4.png', [System.Drawing.Imaging.ImageFormat]::Png)
-          $g.Dispose(); $b.Dispose()
+          function Click($x, $y) {
+            [void][K]::SetCursorPos($x, $y)
+            Start-Sleep -Milliseconds 250
+            [K]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+            [K]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 500
+          }
+          function TypeStr($s) {
+            foreach ($ch in $s.ToCharArray()) {
+              $c = [string]$ch
+              if ($c -cmatch '[A-Z]') {
+                $vk = [byte][char]$c
+                [K]::keybd_event(0x10, 0, 0, [IntPtr]::Zero)
+                [K]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [K]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+                [K]::keybd_event(0x10, 0, 2, [IntPtr]::Zero)
+              } elseif ($c -match '[0-9]') {
+                $vk = [byte](0x30 + [int]$c)
+                [K]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [K]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+              } elseif ($c -eq '-') {
+                [K]::keybd_event(0xBD, 0, 0, [IntPtr]::Zero)
+                [K]::keybd_event(0xBD, 0, 2, [IntPtr]::Zero)
+              } elseif ($c -eq ' ') {
+                [K]::keybd_event(0x20, 0, 0, [IntPtr]::Zero)
+                [K]::keybd_event(0x20, 0, 2, [IntPtr]::Zero)
+              }
+              Start-Sleep -Milliseconds 120
+            }
+          }
+          function ClearField {
+            [K]::keybd_event(0x11, 0, 0, [IntPtr]::Zero)
+            [K]::keybd_event(0x41, 0, 0, [IntPtr]::Zero)
+            [K]::keybd_event(0x41, 0, 2, [IntPtr]::Zero)
+            [K]::keybd_event(0x11, 0, 2, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 200
+            [K]::keybd_event(0x2E, 0, 0, [IntPtr]::Zero)
+            [K]::keybd_event(0x2E, 0, 2, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 300
+          }
+          function Enter {
+            [K]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
+            [K]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
+            Start-Sleep -Seconds 8
+          }
+          $p = Start-Process -FilePath "$dir\kd_app.exe" -WorkingDirectory $dir -PassThru
+          Start-Sleep -Seconds 26
+          Shot 'C:\d\s0_start.png'
+          Click 535 408
+          TypeStr 'NSPWKUDYTCKM'
+          Start-Sleep -Milliseconds 500
+          Shot 'C:\d\s1_plain.png'
+          Enter
+          Shot 'C:\d\s2_after_plain.png'
+          Click 560 441
+          Start-Sleep -Seconds 2
+          Click 535 408
+          ClearField
+          TypeStr 'NSPW-KUDY-TCKM'
+          Start-Sleep -Milliseconds 500
+          Shot 'C:\d\s3_dashes.png'
+          Enter
+          Shot 'C:\d\s4_after_dashes.png'
+          Click 560 441
+          Start-Sleep -Seconds 2
+          Click 535 408
+          ClearField
+          TypeStr 'NSPW KUDY TCKM'
+          Start-Sleep -Milliseconds 500
+          Shot 'C:\d\s5_spaces.png'
+          Enter
+          Shot 'C:\d\s6_after_spaces.png'
           if (-not $p.HasExited) { $p.Kill() }
-          Get-ChildItem C:\d\splash_*.png | Select-Object Name, Length
+          Get-ChildItem C:\d\s*.png | Select-Object Name, Length
+
+      - name: Registry and files
+        shell: pwsh
+        run: |
+          Write-Host "--- HKCU Software keys"
+          Get-ChildItem 'HKCU:\Software' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
+          Write-Host "--- HKLM KitchenDraw/Laudrin"
+          Get-ChildItem 'HKLM:\SOFTWARE' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Kitchen|Laudrin|KD' } | Select-Object -ExpandProperty Name
+          Write-Host "--- recently modified files in app dir"
+          Get-ChildItem 'C:\d\x\3D Design' -File -Recurse | Where-Object { $_.LastWriteTime -gt (Get-Date).AddMinutes(-10) } | Select-Object FullName, LastWriteTime | Select-Object -First 20
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Publish screenshots
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v1.0.3 C:\d\splash_1.png C:\d\splash_2.png C:\d\splash_3.png C:\d\splash_4.png --clobber --repo khaledmoali911-lang/3d-design-test
+          gh release upload v1.0.3 C:\d\s0_start.png C:\d\s1_plain.png C:\d\s2_after_plain.png C:\d\s3_dashes.png C:\d\s4_after_dashes.png C:\d\s5_spaces.png C:\d\s6_after_spaces.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
