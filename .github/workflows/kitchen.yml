@@ -20,6 +20,17 @@ jobs:
           curl.exe -fL -o "C:\kd\pkg\3D Design\fix-catalogs.ps1" "https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/fix-catalogs.ps1"
           curl.exe -fL -o "C:\kd\pkg\3D Design\FIX-CATALOGS.cmd" "https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/FIX-CATALOGS.cmd"
           $ini = 'C:\kd\pkg\3D Design\space.ini'
+          $e = [System.Text.Encoding]::GetEncoding(28591)
+          $lines = [System.IO.File]::ReadAllText($ini, $e) -split "`r`n"
+          $out = @()
+          $sec = ''
+          foreach ($ln in $lines) {
+            if ($ln -match '^\[(.+)\]$') { $sec = $matches[1] }
+            if ($ln -match '^(?i)CatalogsDir=') { $out += 'CatalogsDir=E:\KD11\KD11\Catalogs\474711936'; continue }
+            if ($sec -eq 'Catalogs' -and $ln -match '^(?i)(Dir|LocalDir)=') { $out += ($ln.Split('=')[0] + '=E:\KD11\KD11\Catalogs\474711936'); continue }
+            $out += $ln
+          }
+          [System.IO.File]::WriteAllText($ini, ($out -join "`r`n"), $e)
           Select-String -Path $ini -Pattern 'CatalogsDir|^Dir=|LocalDir' | ForEach-Object { Write-Host "P> $($_.Line)" }
 
       - name: Reproduce and fix
@@ -123,7 +134,10 @@ jobs:
           Write-Host "===== STEP 2: run FIX-CATALOGS ====="
           $p2 = Start-Process -FilePath (Join-Path $dir 'FIX-CATALOGS.cmd') -WorkingDirectory 'C:\Windows' -PassThru
           Start-Sleep -Seconds 34
-          $h2 = BigWin $p2.Id
+          Start-Sleep -Seconds 6
+          $kdp = Get-Process -Name kd_app -ErrorAction SilentlyContinue | Select-Object -First 1
+          Write-Host "kd_pid=$($kdp.Id)"
+          $h2 = BigWin $kdp.Id
           [void][K]::ShowWindow($h2, 9)
           [void][K]::SetForegroundWindow($h2)
           Start-Sleep -Seconds 2
