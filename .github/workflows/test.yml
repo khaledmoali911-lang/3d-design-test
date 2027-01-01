@@ -103,12 +103,24 @@ jobs:
           }
           Write-Host "patched files=$files runs=$runs bytes=$bytes"
 
-      - name: Dump space.ini paths (no rewrite, rewriting breaks activation)
+      - name: Patch portal url and splash
         shell: pwsh
         run: |
-          $ini = 'C:\kd\out\3D Design\space.ini'
-          Get-Content $ini | Select-String 'ScenesDir|CatalogsDir|TexturesDir|AppDir|IniDir' | Select-Object -First 8
-          Write-Host 'space.ini keeps original path keys (text edits only)'
+          $dir = 'C:\kd\out\3D Design'
+          foreach ($f in @('space.ini','histo.ini')) {
+            $p = Join-Path $dir $f
+            if (Test-Path $p) {
+              $enc = [System.Text.Encoding]::GetEncoding(28591)
+              $lines = [System.IO.File]::ReadAllText($p, $enc) -split "`r`n"
+              $out = @()
+              foreach ($ln in $lines) { if ($ln -match '^(?i)URL_Portal=') { $out += 'URL_Portal=about:blank' } else { $out += $ln } }
+              [System.IO.File]::WriteAllText($p, ($out -join "`r`n"), $enc)
+              Write-Host "$f portal patched"
+              Get-Content $p | Select-String 'URL_Portal' | ForEach-Object { Write-Host "P> $($_.Line)" }
+            }
+          }
+          curl.exe -sL -o "$dir\WELCOME.JPG" "https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/welcome.jpg"
+          Get-Item "$dir\WELCOME.JPG" | Select-Object Length
 
       - name: Fix space.ini identity
         shell: python
@@ -331,6 +343,76 @@ jobs:
           Get-ChildItem $dir -Filter '*.cmd' | Select-Object Name, Length
           Get-Item (Join-Path $dir 'README.txt') | Select-Object Name, Length
 
+      - name: Relaunch clean test
+        shell: pwsh
+        run: |
+          $dir = 'C:\kd\out\3D Design'
+          $exe = Join-Path $dir 'kd_app.exe'
+          $code = "${{ secrets.ACTIVATION_CODE }}"
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System; using System.Runtime.InteropServices; using System.Text;
+          public class R {
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+          }
+          "@
+          function Shot($path) {
+            $b = New-Object System.Drawing.Bitmap 1280, 800
+            $g = [System.Drawing.Graphics]::FromImage($b)
+            $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
+            $b.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $b.Dispose()
+          }
+          function Click($x, $y) {
+            [void][R]::SetCursorPos($x, $y)
+            Start-Sleep -Milliseconds 300
+            [R]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+            [R]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 700
+          }
+          function TypeStr($s) {
+            foreach ($ch in $s.ToCharArray()) {
+              $c = [string]$ch
+              if ($c -cmatch '[A-Z]') {
+                $vk = [byte][char]$c
+                [R]::keybd_event(0x10, 0, 0, [IntPtr]::Zero)
+                [R]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [R]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+                [R]::keybd_event(0x10, 0, 2, [IntPtr]::Zero)
+              } elseif ($c -match '[0-9]') {
+                $vk = [byte](0x30 + [int]$c)
+                [R]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [R]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+              }
+              Start-Sleep -Milliseconds 110
+            }
+          }
+          try { Set-WinSystemLocale -SystemLocale ar-EG -ErrorAction Stop } catch {}
+          try { Set-Culture ar-EG } catch {}
+          try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP -Value '1256' -ErrorAction Stop } catch {}
+          reg delete "HKCU\Software\Laudrin" /f 2>$null | Out-Null
+          $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+          Start-Sleep -Seconds 26
+          Shot 'C:\kd\e1_first.png'
+          Click 535 408
+          TypeStr $code
+          Start-Sleep -Milliseconds 400
+          [R]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
+          [R]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
+          Start-Sleep -Seconds 18
+          Shot 'C:\kd\e2_activated.png'
+          try { if (-not $p.HasExited) { $p.Kill() } } catch {}
+          Start-Sleep -Seconds 4
+          $p2 = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+          Start-Sleep -Seconds 26
+          Shot 'C:\kd\e3_second.png'
+          Start-Sleep -Seconds 12
+          Shot 'C:\kd\e4_second2.png'
+          try { if (-not $p2.HasExited) { $p2.Kill() } } catch {}
+          exit 0
+
       - name: Catalog fingerprint
         if: ${{ !contains(github.event.head_commit.message, '[activate]') }}
         shell: pwsh
@@ -386,6 +468,16 @@ jobs:
           $f = @()
           foreach ($n in @('C:\kd\scene_1.png','C:\kd\scene_2.png','C:\kd\screen_dialog.png','C:\kd\screen_typed.png','C:\kd\screen_reject.png','C:\kd\screen_dismiss.png','C:\kd\screen_after_left.png')) { if (Test-Path $n) { $f += $n } }
           if ($f.Count -gt 0) { gh release upload v1.0.4 @f --clobber --repo khaledmoali911-lang/3d-design-test }
+          $global:LASTEXITCODE = 0
+          exit 0
+
+      - name: Publish relaunch shots
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v1.0.3 C:\kd\e1_first.png C:\kd\e2_activated.png C:\kd\e3_second.png C:\kd\e4_second2.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
 
