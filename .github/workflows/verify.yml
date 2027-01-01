@@ -18,17 +18,16 @@ jobs:
           curl.exe -L --retry 3 --max-time 900 -o "C:\kd\final.7z" "https://github.com/khaledmoali911-lang/3d-design-test/releases/download/v1.0.4/3D-Design-Portable.7z"
           & 'C:\Program Files\7-Zip\7z.exe' x C:\kd\final.7z -oC:\kd\pkg -y | Select-Object -Last 1
           $ini = 'C:\kd\pkg\3D Design\space.ini'
-          Copy-Item $ini 'C:\kd\space.orig.ini'
-          Write-Host "===== FULL space.ini ====="
-          Get-Content $ini | ForEach-Object { Write-Host "L> $_" }
+          Copy-Item $ini 'C:\kd\ini.orig'
+          Write-Host "===== candidate keys in shipped space.ini ====="
+          Get-Content $ini | Select-String '(?i)^(URL|Last|File|Scene|Home|Start|InSitu|Portal|Welcome|Page)' | ForEach-Object { Write-Host "K> $($_.Line)" }
 
-      - name: Variant A and B
+      - name: Activate and diff ini
         shell: pwsh
         run: |
           $dir = 'C:\kd\pkg\3D Design'
           $exe = Join-Path $dir 'kd_app.exe'
           $ini = Join-Path $dir 'space.ini'
-          $orig = 'C:\kd\space.orig.ini'
           $code = "${{ secrets.ACTIVATION_CODE }}"
           Add-Type -AssemblyName System.Drawing
           Add-Type @"
@@ -96,55 +95,30 @@ jobs:
             [void][V]::EnumWindows($cb, [IntPtr]::Zero)
             return $list
           }
-          function PatchIni($mode) {
-            $enc = [System.Text.Encoding]::GetEncoding(28591)
-            $lines = [System.IO.File]::ReadAllText($orig, $enc) -split "`r`n"
-            $out = New-Object System.Collections.Generic.List[string]
-            foreach ($ln in $lines) {
-              if ($mode -eq 'A' -and $ln -match '^(?i)URL') { $out.Add($ln.Split('=')[0] + '=about:blank'); continue }
-              if ($mode -eq 'B' -and $ln -match '^(?i)(URL)') { $out.Add($ln.Split('=')[0] + '=about:blank'); continue }
-              if ($mode -eq 'B' -and $ln -match '^(?i)(LastFile|LastScene|LastOpened|Recent|Last|File|Scene|Home|Start|INSITU|InSitu)\s*=') { $out.Add($ln.Split('=')[0] + '='); continue }
-              $out.Add($ln)
-            }
-            [System.IO.File]::WriteAllText($ini, ($out -join "`r`n"), $enc)
-          }
           try { Set-WinSystemLocale -SystemLocale ar-EG -ErrorAction Stop } catch {}
           try { Set-Culture ar-EG } catch {}
           try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP -Value '1256' -ErrorAction Stop } catch {}
-
-          Write-Host "########## VARIANT A ##########"
-          PatchIni 'A'
-          Get-Content $ini | Select-String '(?i)^URL' | ForEach-Object { Write-Host "A> $($_.Line)" }
           reg delete "HKCU\Software\Laudrin" /f 2>$null | Out-Null
           $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
           Start-Sleep -Seconds 28
-          Shot 'C:\kd\a1_before.png'
+          Shot 'C:\kd\c1_before.png'
           Click 535 408
           TypeStr $code
           Start-Sleep -Milliseconds 400
           Key 0x0D
-          Start-Sleep -Seconds 16
-          Shot 'C:\kd\a2_after.png'
-          Click 583 464
-          Start-Sleep -Seconds 5
-          Shot 'C:\kd\a3_ok.png'
-          foreach ($t in (Titles $p.Id)) { Write-Host "A-WIN> $t" }
+          Start-Sleep -Seconds 18
+          Shot 'C:\kd\c2_after.png'
+          foreach ($t in (Titles $p.Id)) { Write-Host "WIN> $t" }
+          Start-Sleep -Seconds 6
+          Copy-Item $ini 'C:\kd\ini.after' -Force
+          Shot 'C:\kd\c3_after2.png'
           try { if (-not $p.HasExited) { $p.Kill() } } catch {}
-          Start-Sleep -Seconds 3
-
-          Write-Host "########## VARIANT B ##########"
-          PatchIni 'B'
-          Get-Content $ini | Select-String '(?i)^(URL|Last|File|Scene|Home|Start|InSitu)' | ForEach-Object { Write-Host "B> $($_.Line)" }
-          $p2 = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
-          Start-Sleep -Seconds 30
-          Shot 'C:\kd\b1_before.png'
-          Start-Sleep -Seconds 8
-          Shot 'C:\kd\b2_after.png'
-          Click 583 464
-          Start-Sleep -Seconds 5
-          Shot 'C:\kd\b3_ok.png'
-          foreach ($t in (Titles $p2.Id)) { Write-Host "B-WIN> $t" }
-          try { if (-not $p2.HasExited) { $p2.Kill() } } catch {}
+          Write-Host "===== diff ini.orig vs ini.after ====="
+          $a = Get-Content 'C:\kd\ini.orig'
+          $b = Get-Content 'C:\kd\ini.after'
+          "orig_lines=$($a.Count) after_lines=$($b.Count)" | Write-Host
+          Compare-Object $a $b | ForEach-Object { Write-Host "$($_.SideIndicator) $($_.InputObject)" }
+          Copy-Item 'C:\kd\ini.after' 'C:\kd\ini_after.txt' -Force
           exit 0
 
       - name: Publish
@@ -153,6 +127,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v1.0.3 C:\kd\a1_before.png C:\kd\a2_after.png C:\kd\a3_ok.png C:\kd\b1_before.png C:\kd\b2_after.png C:\kd\b3_ok.png --clobber --repo khaledmoali911-lang/3d-design-test
+          gh release upload v1.0.3 C:\kd\c1_before.png C:\kd\c2_after.png C:\kd\c3_after2.png C:\kd\ini_after.txt --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
