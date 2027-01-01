@@ -103,10 +103,17 @@ jobs:
           Start-Sleep -Seconds 30
           Shot 'C:\kd\x3_scene.png'
           Click 525 463
-          Start-Sleep -Seconds 20
+          Start-Sleep -Seconds 22
           Shot 'C:\kd\x4_scene2.png'
-          Start-Sleep -Seconds 10
+          Click 611 463
+          Start-Sleep -Seconds 15
           Shot 'C:\kd\x5_scene3.png'
+          [K5]::keybd_event(0x74, 0, 0, [IntPtr]::Zero)
+          [K5]::keybd_event(0x74, 0, 2, [IntPtr]::Zero)
+          Start-Sleep -Seconds 12
+          Shot 'C:\kd\x6_scene4.png'
+          Start-Sleep -Seconds 8
+          Shot 'C:\kd\x7_scene5.png'
           try { if (-not $p2.HasExited) { $p2.Kill() } } catch {}
           Get-ChildItem C:\kd\x*.png | Select-Object Name, Length
 
@@ -117,6 +124,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           Get-ChildItem C:\kd\x*.png -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
-          gh release upload v1.0.3 C:\kd\x1_main.png C:\kd\x2_main2.png C:\kd\x3_scene.png C:\kd\x4_scene2.png C:\kd\x5_scene3.png --clobber --repo khaledmoali911-lang/3d-design-test
+          gh release upload v1.0.3 C:\kd\x1_main.png C:\kd\x2_main2.png C:\kd\x3_scene.png C:\kd\x4_scene2.png C:\kd\x5_scene3.png C:\kd\x6_scene4.png C:\kd\x7_scene5.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
