@@ -1,0 +1,120 @@
+name: kitchen
+on:
+  push:
+    paths:
+      - '.github/workflows/kitchen.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  act:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download final package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\kd | Out-Null
+          curl.exe -L --retry 3 --max-time 900 -o "C:\kd\final.7z" "https://github.com/khaledmoali911-lang/3d-design-test/releases/download/v1.0.4/3D-Design-Portable.7z"
+          & 'C:\Program Files\7-Zip\7z.exe' x C:\kd\final.7z -oC:\kd\pkg -y | Select-Object -Last 1
+          Get-ChildItem 'C:\kd\pkg\3D Design\scenes' -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 5 Name, Length
+
+      - name: Open scene and shoot
+        shell: pwsh
+        run: |
+          $dir = 'C:\kd\pkg\3D Design'
+          $exe = Join-Path $dir 'kd_app.exe'
+          $code = "${{ secrets.ACTIVATION_CODE }}"
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System; using System.Runtime.InteropServices; using System.Text;
+          public class K {
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+          }
+          "@
+          function Shot($path) {
+            $b = New-Object System.Drawing.Bitmap 1280, 800
+            $g = [System.Drawing.Graphics]::FromImage($b)
+            $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
+            $b.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $b.Dispose()
+          }
+          function Click($x, $y) {
+            [void][K]::SetCursorPos($x, $y)
+            Start-Sleep -Milliseconds 300
+            [K]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+            [K]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 700
+          }
+          function Key($vk) {
+            [K]::keybd_event([byte]$vk, 0, 0, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 150
+            [K]::keybd_event([byte]$vk, 0, 2, [IntPtr]::Zero)
+          }
+          function TypeStr($s) {
+            foreach ($ch in $s.ToCharArray()) {
+              $c = [string]$ch
+              if ($c -cmatch '[A-Z]') {
+                $vk = [byte][char]$c
+                [K]::keybd_event(0x10, 0, 0, [IntPtr]::Zero)
+                [K]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [K]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+                [K]::keybd_event(0x10, 0, 2, [IntPtr]::Zero)
+              } elseif ($c -match '[0-9]') {
+                $vk = [byte](0x30 + [int]$c)
+                [K]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+                [K]::keybd_event($vk, 0, 2, [IntPtr]::Zero)
+              }
+              Start-Sleep -Milliseconds 110
+            }
+          }
+          try { Set-WinSystemLocale -SystemLocale ar-EG -ErrorAction Stop } catch {}
+          try { Set-Culture ar-EG } catch {}
+          try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP -Value '1256' -ErrorAction Stop } catch {}
+          reg delete "HKCU\Software\Laudrin" /f 2>$null | Out-Null
+          $scn = Get-ChildItem "$dir\scenes" -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 1
+          Write-Host "scene=$($scn.Name) size=$($scn.Length)"
+          $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+          Start-Sleep -Seconds 26
+          Click 535 408
+          TypeStr $code
+          Start-Sleep -Milliseconds 400
+          Key 0x0D
+          Start-Sleep -Seconds 20
+          Shot 'C:\kd\k1_main.png'
+          try { if (-not $p.HasExited) { $p.Kill() } } catch {}
+          Start-Sleep -Seconds 4
+          $p2 = Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList ('"' + $scn.FullName + '"') -PassThru
+          Start-Sleep -Seconds 34
+          Shot 'C:\kd\k2_scene.png'
+          Click 512 441
+          Start-Sleep -Seconds 8
+          Shot 'C:\kd\k3_yes.png'
+          Start-Sleep -Seconds 14
+          Shot 'C:\kd\k4_after.png'
+          Key 0x33
+          Start-Sleep -Seconds 8
+          Shot 'C:\kd\k5_key3.png'
+          Key 0x72
+          Start-Sleep -Seconds 8
+          Shot 'C:\kd\k6_f3.png'
+          Click 640 400
+          Start-Sleep -Seconds 3
+          Key 0x25
+          Start-Sleep -Seconds 4
+          Shot 'C:\kd\k7_rot.png'
+          try { if (-not $p2.HasExited) { $p2.Kill() } } catch {}
+          exit 0
+
+      - name: Publish
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v1.0.3 C:\kd\k1_main.png C:\kd\k2_scene.png C:\kd\k3_yes.png C:\kd\k4_after.png C:\kd\k5_key3.png C:\kd\k6_f3.png C:\kd\k7_rot.png --clobber --repo khaledmoali911-lang/3d-design-test
+          $global:LASTEXITCODE = 0
+          exit 0
