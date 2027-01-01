@@ -34,7 +34,9 @@ jobs:
             [System.IO.File]::WriteAllText($p, ($out -join "`r`n"), $enc)
             Get-Content $p | Select-String 'URL_Portal|ScenesDir=|IniDir=|InSituDir=' | ForEach-Object { Write-Host "P> $($_.Line)" }
           }
-          Get-ChildItem 'C:\kd\pkg\3D Design\scenes' -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 5 Name, Length
+          curl.exe -L --max-time 300 -o C:\kd\le.zip "https://github.com/xupefei/Locale-Emulator/releases/download/2.5.0.1/Locale.Emulator.2.5.0.1.zip"
+          & 'C:\Program Files\7-Zip\7z.exe' x C:\kd\le.zip -oC:\kd\le -y | Select-Object -Last 1
+          Get-ChildItem C:\kd\le -Recurse -Filter LEProc.exe | Select-Object FullName
 
       - name: Drive UI and shoot
         shell: pwsh
@@ -114,7 +116,9 @@ jobs:
           try { Set-Culture ar-EG } catch {}
           try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP -Value '1256' -ErrorAction Stop } catch {}
           reg delete "HKCU\Software\Laudrin" /f 2>$null | Out-Null
-          $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+          $le = (Get-ChildItem C:\kd\le -Recurse -Filter LEProc.exe | Select-Object -First 1).FullName
+          Write-Host "le=$le"
+          $p = Start-Process -FilePath $le -WorkingDirectory $dir -ArgumentList @('-cp','1256',"`"$exe`"") -PassThru
           Start-Sleep -Seconds 26
           Click 535 408
           TypeStr $code
