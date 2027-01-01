@@ -188,13 +188,9 @@ jobs:
           using System; using System.Runtime.InteropServices; using System.Text;
           public class U {
             public delegate bool EnumProc(IntPtr h, IntPtr l);
-            [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr h, EnumProc cb, IntPtr l);
             [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
             [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
             [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
-            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -209,86 +205,70 @@ jobs:
             $b.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
             $g.Dispose(); $b.Dispose()
           }
-          function ProcWindows($procId) {
-            $res = New-Object System.Collections.Generic.List[object]
+          function FindDialog($procId) {
+            $best = [IntPtr]::Zero; $bestArea = 0
             $cb2 = [U+EnumProc]{ param($h,$l)
               $pid2 = 0; [void][U]::GetWindowThreadProcessId($h, [ref]$pid2)
               if ($pid2 -eq $procId) {
-                $sb = New-Object System.Text.StringBuilder 512
-                [void][U]::GetWindowText($h, $sb, 512)
                 $r = New-Object U+RECT; [void][U]::GetWindowRect($h, [ref]$r)
-                $res.Add(@{h=$h; t=$sb.ToString(); r=$r})
+                $w = $r.R - $r.L; $hh = $r.B - $r.T
+                if ($w -gt 180 -and $w -lt 900 -and $hh -gt 150 -and $hh -lt 750) {
+                  $a = $w * $hh
+                  if ($a -gt $bestArea) { $script:best = $h; $script:bestArea = $a; $script:bestRect = $r }
+                }
               }
               return $true }
             [void][U]::EnumWindows($cb2, [IntPtr]::Zero)
-            return $res
+            return @{ h = $script:best; r = $script:bestRect }
           }
           $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
-          Start-Sleep -Seconds 25
-          $p.Refresh()
-          $dlg = $p.MainWindowHandle
-          "dialog_hwnd=$dlg" | Out-File $log -Append -Encoding utf8
-          $wins = ProcWindows $p.Id
-          foreach ($w in $wins) { "win='$($w.t)' rect=$($w.r.L),$($w.r.T),$($w.r.R),$($w.r.B)" | Out-File $log -Append -Encoding utf8 }
+          Start-Sleep -Seconds 28
+          $d = FindDialog $p.Id
+          "dialog=$($d.h) rect=$($d.r.L),$($d.r.T),$($d.r.R),$($d.r.B)" | Out-File $log -Append -Encoding utf8
           Shot 'C:\kd\screen_dialog.png'
-          $edits = New-Object System.Collections.Generic.List[object]
-          $cb = [U+EnumProc]{ param($h,$l)
-            $sb = New-Object System.Text.StringBuilder 256
-            [void][U]::GetClassName($h, $sb, 256)
-            if ($sb.ToString() -eq 'Edit') { $r = New-Object U+RECT; [void][U]::GetWindowRect($h, [ref]$r); $edits.Add(@{h=$h; r=$r}) }
-            return $true }
-          if ($dlg -ne [IntPtr]::Zero) { [void][U]::EnumChildWindows($dlg, $cb, [IntPtr]::Zero) }
-          "edits=$($edits.Count)" | Out-File $log -Append -Encoding utf8
-          if ($code) {
-            if ($edits.Count -gt 0) {
-              [void][U]::SendMessage($edits[0].h, 0x000C, [IntPtr]::Zero, $code)
-              "method=wm_settext" | Out-File $log -Append -Encoding utf8
-            } elseif ($dlg -ne [IntPtr]::Zero) {
-              $r = New-Object U+RECT
-              [void][U]::GetWindowRect($dlg, [ref]$r)
-              $cx = [int]($r.L + 0.52 * ($r.R - $r.L))
-              $cy = [int]($r.T + 0.61 * ($r.B - $r.T))
-              "click=$cx,$cy" | Out-File $log -Append -Encoding utf8
-              [void][U]::SetForegroundWindow($dlg)
-              Start-Sleep -Milliseconds 500
-              [void][U]::SetCursorPos($cx, $cy)
-              Start-Sleep -Milliseconds 300
-              [U]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
-              [U]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
-              Start-Sleep -Milliseconds 800
-              [System.Windows.Forms.SendKeys]::SendWait($code)
-              Start-Sleep -Milliseconds 500
-              "method=mouse_sendkeys" | Out-File $log -Append -Encoding utf8
+          if ($code -and $d.h -ne [IntPtr]::Zero) {
+            [void][U]::SetForegroundWindow($d.h)
+            Start-Sleep -Milliseconds 600
+            [void][U]::SetCursorPos(535, 408)
+            Start-Sleep -Milliseconds 400
+            [U]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+            [U]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 900
+            foreach ($ch in $code.ToCharArray()) {
+              [System.Windows.Forms.SendKeys]::SendWait($ch.ToString())
+              Start-Sleep -Milliseconds 120
             }
-            Start-Sleep -Seconds 1
-            Shot 'C:\kd\screen_typed.png'
-            [void][U]::SetForegroundWindow($dlg)
+            "typed_chars=$($code.Length)" | Out-File $log -Append -Encoding utf8
+            Start-Sleep -Milliseconds 800
+            $b1 = New-Object System.Drawing.Bitmap 1280, 800
+            $g1 = [System.Drawing.Graphics]::FromImage($b1)
+            $g1.CopyFromScreen(0, 0, 0, 0, $b1.Size)
+            $br = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::Black)
+            $g1.FillRectangle($br, 435, 393, 190, 32)
+            $br.Dispose()
+            $b1.Save('C:\kd\screen_typed.png', [System.Drawing.Imaging.ImageFormat]::Png)
+            $g1.Dispose(); $b1.Dispose()
             [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
             "submitted=yes" | Out-File $log -Append -Encoding utf8
-            Start-Sleep -Seconds 15
-          }
-          $wins2 = ProcWindows $p.Id
-          foreach ($w in $wins2) { "after_win='$($w.t)'" | Out-File $log -Append -Encoding utf8 }
-          $stillDialog = $false
-          foreach ($w in $wins2) { if ($w.t -match 'kitchendraw|3D Design') { } ; if ($w.t -match 'kitchendraw') { $stillDialog = $true } }
-          "dialog_still_open=$stillDialog" | Out-File $log -Append -Encoding utf8
-          Shot 'C:\kd\screen_after.png'
-          $activated = -not $stillDialog
-          "activated_guess=$activated" | Out-File $log -Append -Encoding utf8
-          if ($activated) { "yes" | Out-File C:\kd\activated.txt -Encoding utf8 }
-          if (-not $p.HasExited) { $p.Kill() }
-          Start-Sleep -Seconds 2
-          if ($true) {
-            $scn = Get-ChildItem 'C:\kd\x\KD12\KD12\scenes' -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 1
-            "scene=$($scn.Name)" | Out-File $log -Append -Encoding utf8
-            $p2 = Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList ('"' + $scn.FullName + '"') -PassThru
-            Start-Sleep -Seconds 45
-            "scene_alive=$(-not $p2.HasExited)" | Out-File $log -Append -Encoding utf8
-            Shot 'C:\kd\scene_1.png'
             Start-Sleep -Seconds 20
-            Shot 'C:\kd\scene_2.png'
-            if (-not $p2.HasExited) { $p2.Kill() }
           }
+          $d2 = FindDialog $p.Id
+          $still = ($d2.h -ne [IntPtr]::Zero)
+          "dialog_after=$($d2.h) still_open=$still" | Out-File $log -Append -Encoding utf8
+          Shot 'C:\kd\screen_after.png'
+          if (-not $still) { "activated=yes" | Out-File C:\kd\activated.txt -Encoding utf8 }
+          if (-not $p.HasExited) { $p.Kill() }
+          Start-Sleep -Seconds 3
+          $scn = Get-ChildItem 'C:\kd\x\KD12\KD12\scenes' -Filter *.scn | Sort-Object Length -Descending | Select-Object -First 1
+          "scene=$($scn.Name)" | Out-File $log -Append -Encoding utf8
+          $p2 = Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList ('"' + $scn.FullName + '"') -PassThru
+          Start-Sleep -Seconds 40
+          "scene_alive=$(-not $p2.HasExited)" | Out-File $log -Append -Encoding utf8
+          Shot 'C:\kd\scene_1.png'
+          [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+          Start-Sleep -Seconds 25
+          Shot 'C:\kd\scene_2.png'
+          if (-not $p2.HasExited) { $p2.Kill() }
           Get-Content $log
           $global:LASTEXITCODE = 0
           exit 0
@@ -356,12 +336,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $f = @()
-          foreach ($n in @('C:\kd\scene_1.png','C:\kd\scene_2.png','C:\kd\screen_dialog.png')) { if (Test-Path $n) { $f += $n } }
+          foreach ($n in @('C:\kd\scene_1.png','C:\kd\scene_2.png','C:\kd\screen_dialog.png','C:\kd\screen_typed.png')) { if (Test-Path $n) { $f += $n } }
           if ($f.Count -gt 0) { gh release upload v1.0.3 @f --clobber --repo khaledmoali911-lang/3d-design-test }
           $global:LASTEXITCODE = 0
           exit 0
 
       - name: Compress single archive
+        if: ${{ !contains(github.event.head_commit.message, '[activate]') }}
         shell: pwsh
         run: |
           cd C:\kd\out
@@ -372,6 +353,7 @@ jobs:
           exit 0
 
       - name: Verify archive
+        if: ${{ !contains(github.event.head_commit.message, '[activate]') }}
         shell: pwsh
         run: |
           $a = 'C:\kd\out\3D-Design-Portable.7z'
@@ -395,11 +377,12 @@ jobs:
           exit 0
 
       - name: Upload to filebin
+        if: ${{ !contains(github.event.head_commit.message, '[activate]') }}
         shell: pwsh
         run: |
           $a = 'C:\kd\out\3D-Design-Portable.7z'
           $r = curl.exe -sS --max-time 900 -X POST -T $a 'https://filebin.net/3ddesign-v103-2027/3D-Design-Portable.7z'
-          "filebin_response=$($r.Substring(0,[Math]::Min(400,$r.Length)))" | Out-File C:\kd\result5.txt -Encoding utf8
+          $s = ($r | Out-String).Trim(); if ($s.Length -gt 300) { $s = $s.Substring(0,300) }; "filebin_response=$s" | Out-File C:\kd\result5.txt -Encoding utf8
           "public_url=https://filebin.net/3ddesign-v103-2027/3D-Design-Portable.7z" | Out-File C:\kd\result5.txt -Append -Encoding utf8
           Get-Content C:\kd\result5.txt
           $global:LASTEXITCODE = 0
