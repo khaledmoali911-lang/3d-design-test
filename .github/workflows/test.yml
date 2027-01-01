@@ -40,6 +40,8 @@ jobs:
           Get-ChildItem "$dst\scenes" -Filter *.scn -File -ErrorAction SilentlyContinue | Remove-Item -Force
           Remove-Item "$dst\scenes\scenes.lst" -Force -ErrorAction SilentlyContinue
           Get-ChildItem $dst -Filter *.log -File -ErrorAction SilentlyContinue | Remove-Item -Force
+          Get-ChildItem $dst -Filter *.log -File -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
+          Write-Host "scn_left=$((Get-ChildItem $dst -Filter *.scn -File -Recurse -ErrorAction SilentlyContinue).Count) log_left=$((Get-ChildItem $dst -Filter *.log -File -Recurse -ErrorAction SilentlyContinue).Count)"
           Write-Host "files: $((Get-ChildItem $dst -Recurse -File).Count)"
           $global:LASTEXITCODE = 0
           exit 0
@@ -119,10 +121,8 @@ jobs:
               Get-Content $p | Select-String 'URL_Portal' | ForEach-Object { Write-Host "P> $($_.Line)" }
             }
           }
-          $w = Join-Path $dir 'WELCOME.JPG'
-          if (Test-Path $w) { Set-ItemProperty -Path $w -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue; Remove-Item $w -Force -ErrorAction SilentlyContinue }
-          curl.exe -fL -o $w "https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/welcome.jpg"
-          if (Test-Path $w) { Write-Host "splash bytes: $((Get-Item $w).Length)" } else { Write-Host "splash download FAILED" }
+          curl.exe -sL -o "$dir\WELCOME.JPG" "https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/welcome.jpg"
+          Get-Item "$dir\WELCOME.JPG" | Select-Object Length
 
       - name: Fix space.ini identity
         shell: python
