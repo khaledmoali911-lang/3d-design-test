@@ -127,6 +127,33 @@ jobs:
           Write-Host "space.ini rewritten: $n paths"
           Get-Content $ini | Select-String 'CatalogsDir|TexturesDir|ScenesDir' | Select-Object -First 6
 
+      - name: Fix space.ini identity
+        shell: python
+        run: |
+          p = r'C:\kd\out\3D Design\space.ini'
+          data = open(p, 'rb').read()
+          phone = b'00201061753377'
+          lines = data.split(b'\r\n')
+          out = []
+          for ln in lines:
+              ln = ln.replace(phone, b'').rstrip()
+              if ln.startswith(b'Title='):
+                  out.append(b'Title=3D Design')
+              elif ln.startswith(b'Toolbar_'):
+                  rest = ln.split(b'=', 1)
+                  out.append(b'Toolbar_3D Design=' + (rest[1] if len(rest) > 1 else b''))
+              elif ln.startswith(b'Comment2D=') or ln.startswith(b'CommentEL=') or ln.startswith(b'Comment3D='):
+                  k = ln.split(b'=', 1)[0]
+                  out.append(k + b'=3D Design')
+              else:
+                  out.append(ln)
+          open(p, 'wb').write(b'\r\n'.join(out))
+          txt = open(p, 'rb').read()
+          print('phone_left=', txt.count(phone))
+          for ln in txt.split(b'\r\n'):
+              if ln.startswith(b'Title=') or ln.startswith(b'Toolbar_') or ln.startswith(b'Comment'):
+                  print(ln.decode('cp1256', 'replace')[:90])
+
       - name: Test the program
         shell: pwsh
         run: |
@@ -376,7 +403,7 @@ jobs:
         run: |
           $f = @()
           foreach ($n in @('C:\kd\scene_1.png','C:\kd\scene_2.png','C:\kd\screen_dialog.png','C:\kd\screen_typed.png','C:\kd\screen_reject.png','C:\kd\screen_dismiss.png','C:\kd\screen_after_left.png')) { if (Test-Path $n) { $f += $n } }
-          if ($f.Count -gt 0) { gh release upload v1.0.3 @f --clobber --repo khaledmoali911-lang/3d-design-test }
+          if ($f.Count -gt 0) { gh release upload v1.0.4 @f --clobber --repo khaledmoali911-lang/3d-design-test }
           $global:LASTEXITCODE = 0
           exit 0
 
@@ -433,7 +460,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete v1.0.3 --yes --cleanup-tag --repo khaledmoali911-lang/3d-design-test 2>$null
+          gh release delete v1.0.4 --yes --cleanup-tag --repo khaledmoali911-lang/3d-design-test 2>$null
           $global:LASTEXITCODE = 0
           exit 0
 
@@ -441,8 +468,8 @@ jobs:
         if: ${{ !contains(github.event.head_commit.message, '[no-release]') }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.3
-          name: 3D Design 12 portable v1.0.3
+          tag_name: v1.0.4
+          name: 3D Design 12 portable v1.0.4
           body: "3D Design 12 - portable. One archive: extract it with 7-Zip, open the 3D Design folder, then double-click the 3D Design shortcut (or شغّل البرنامج.cmd)."
           files: |
             C:\kd\out\3D-Design-Portable.7z
