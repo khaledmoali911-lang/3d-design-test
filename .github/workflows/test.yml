@@ -120,6 +120,7 @@ jobs:
             }
           }
           $w = Join-Path $dir 'WELCOME.JPG'
+          if (Test-Path $w) { Set-ItemProperty -Path $w -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue; Remove-Item $w -Force -ErrorAction SilentlyContinue }
           curl.exe -fL -o $w "https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/welcome.jpg"
           if (Test-Path $w) { Write-Host "splash bytes: $((Get-Item $w).Length)" } else { Write-Host "splash download FAILED" }
 
