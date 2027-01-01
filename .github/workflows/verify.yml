@@ -16,15 +16,17 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path C:\kd | Out-Null
           curl.exe -L --retry 3 --max-time 900 -o "C:\kd\final.7z" "https://github.com/khaledmoali911-lang/3d-design-test/releases/download/v1.0.4/3D-Design-Portable.7z"
-          Get-Item C:\kd\final.7z | Select-Object Length
           & 'C:\Program Files\7-Zip\7z.exe' x C:\kd\final.7z -oC:\kd\pkg -y | Select-Object -Last 1
-          Get-ChildItem C:\kd\pkg | Select-Object Name
+          $ini = 'C:\kd\pkg\3D Design\space.ini'
+          Write-Host "===== path lines in final space.ini ====="
+          Select-String -Path $ini -Pattern '^[A-Za-z0-9_]+=[A-Za-z]:\\' | ForEach-Object { Write-Host "P> $($_.Line)" }
+          Write-Host "===== identity lines ====="
+          Select-String -Path $ini -Pattern '^(Title|Comment|Toolbar)' | ForEach-Object { Write-Host "I> $($_.Line)" }
 
       - name: Activate final package
         shell: pwsh
         run: |
-          $dir = (Get-ChildItem C:\kd\pkg -Directory | Select-Object -First 1).FullName
-          Write-Host "dir=$dir"
+          $dir = 'C:\kd\pkg\3D Design'
           $exe = Join-Path $dir 'kd_app.exe'
           $code = "${{ secrets.ACTIVATION_CODE }}"
           $log = 'C:\kd\v.txt'
@@ -37,6 +39,7 @@ jobs:
             [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
             [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
@@ -58,6 +61,11 @@ jobs:
             [V]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
             Start-Sleep -Milliseconds 700
           }
+          function Key($vk) {
+            [V]::keybd_event([byte]$vk, 0, 0, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 150
+            [V]::keybd_event([byte]$vk, 0, 2, [IntPtr]::Zero)
+          }
           function TypeStr($s) {
             foreach ($ch in $s.ToCharArray()) {
               $c = [string]$ch
@@ -75,9 +83,23 @@ jobs:
               Start-Sleep -Milliseconds 110
             }
           }
-          try { Set-WinSystemLocale -SystemLocale ar-EG -ErrorAction Stop; Write-Host "locale ar-EG" } catch { Write-Host "locale failed" }
+          function Titles($procId) {
+            $list = New-Object System.Collections.Generic.List[string]
+            $cb = [V+EnumProc]{ param($h,$l)
+              $p = 0; [void][V]::GetWindowThreadProcessId($h, [ref]$p)
+              if ($p -eq $procId) {
+                $sb = New-Object System.Text.StringBuilder 256
+                [void][V]::GetWindowTextW($h, $sb, 256)
+                $r = New-Object V+RECT; [void][V]::GetWindowRect($h, [ref]$r)
+                $list.Add("$($sb.ToString())|$($r.L),$($r.T),$($r.R),$($r.B)")
+              }
+              return $true }
+            [void][V]::EnumWindows($cb, [IntPtr]::Zero)
+            return $list
+          }
+          try { Set-WinSystemLocale -SystemLocale ar-EG -ErrorAction Stop } catch {}
           try { Set-Culture ar-EG } catch {}
-          try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP -Value '1256' -ErrorAction Stop; Write-Host "ACP 1256" } catch { Write-Host "ACP failed" }
+          try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP -Value '1256' -ErrorAction Stop } catch {}
           reg delete "HKCU\Software\Laudrin" /f 2>$null | Out-Null
           $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
           Start-Sleep -Seconds 28
@@ -85,16 +107,19 @@ jobs:
           Click 535 408
           TypeStr $code
           Start-Sleep -Milliseconds 400
-          [V]::keybd_event(0x0D, 0, 0, [IntPtr]::Zero)
-          [V]::keybd_event(0x0D, 0, 2, [IntPtr]::Zero)
+          Key 0x0D
           Start-Sleep -Seconds 16
           Shot 'C:\kd\v2_after.png'
-          Start-Sleep -Seconds 10
-          Shot 'C:\kd\v3_after2.png'
-          $reg = Get-ChildItem 'HKCU:\Software\Laudrin' -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
-          "reg_keys=$($reg -join '|')" | Out-File $log -Append -Encoding utf8
+          foreach ($t in (Titles $p.Id)) { Write-Host "WIN> $t" }
+          Key 0x0D
+          Start-Sleep -Seconds 6
+          Shot 'C:\kd\v3_ok1.png'
+          Key 0x0D
+          Start-Sleep -Seconds 6
+          Shot 'C:\kd\v4_ok2.png'
+          foreach ($t in (Titles $p.Id)) { Write-Host "WIN2> $t" }
           try { if (-not $p.HasExited) { $p.Kill() } } catch {}
-          Get-Content $log
+          exit 0
 
       - name: Publish
         if: always()
@@ -102,6 +127,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v1.0.3 C:\kd\v1_dialog.png C:\kd\v2_after.png C:\kd\v3_after2.png --clobber --repo khaledmoali911-lang/3d-design-test
+          gh release upload v1.0.3 C:\kd\v1_dialog.png C:\kd\v2_after.png C:\kd\v3_ok1.png C:\kd\v4_ok2.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
