@@ -11,40 +11,23 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - name: Download final package
+      - name: Download package and fix files
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path C:\kd | Out-Null
-          curl.exe -L --retry 3 --max-time 900 -o "C:\kd\final.7z" "https://github.com/khaledmoali911-lang/3d-design-test/releases/download/v1.0.4/3D-Design-Portable.7z"
+          curl.exe -L --retry 3 --max-time 900 -o "C:\kd\final.7z" "https://github.com/khaledmoali911-lang/3d-design-test/releases/download/v1.0.6/3D-Design-Portable.7z"
           & 'C:\Program Files\7-Zip\7z.exe' x C:\kd\final.7z -oC:\kd\pkg -y | Select-Object -Last 1
-          $dir = 'C:\kd\pkg\3D Design'
-          $enc = [System.Text.Encoding]::GetEncoding(28591)
-          foreach ($f in @('space.ini','histo.ini')) {
-            $p = Join-Path $dir $f
-            $lines = [System.IO.File]::ReadAllText($p, $enc) -split "`r`n"
-            $out = @()
-            foreach ($ln in $lines) {
-              if ($ln -match '^(?i)URL_Portal=') { $out += 'URL_Portal=about:blank'; continue }
-              if ($ln -match '^(?i)ScenesDir=') { $out += ('ScenesDir=' + (Join-Path $dir 'scenes')); continue }
-              if ($ln -match '^(?i)ScenesBackupDir=') { $out += ('ScenesBackupDir=' + (Join-Path $dir 'scenes')); continue }
-              if ($ln -match '^(?i)IniDir=') { $out += ('IniDir=' + $dir + '\'); continue }
-              if ($ln -match '^(?i)InSituDir=') { $out += ('InSituDir=' + $dir + '\'); continue }
-              $out += $ln
-            }
-            [System.IO.File]::WriteAllText($p, ($out -join "`r`n"), $enc)
-            Get-Content $p | Select-String 'URL_Portal|ScenesDir=|IniDir=|InSituDir=' | ForEach-Object { Write-Host "P> $($_.Line)" }
-          }
-          curl.exe -L --max-time 300 -o C:\kd\le.zip "https://github.com/xupefei/Locale-Emulator/releases/download/2.5.0.1/Locale.Emulator.2.5.0.1.zip"
-          & 'C:\Program Files\7-Zip\7z.exe' x C:\kd\le.zip -oC:\kd\le -y | Select-Object -Last 1
-          Get-ChildItem C:\kd\le -Recurse -Filter LEProc.exe | Select-Object FullName
+          curl.exe -fL -o "C:\kd\pkg\3D Design\fix-catalogs.ps1" "https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/fix-catalogs.ps1"
+          curl.exe -fL -o "C:\kd\pkg\3D Design\FIX-CATALOGS.cmd" "https://raw.githubusercontent.com/khaledmoali911-lang/3d-design-test/main/FIX-CATALOGS.cmd"
+          $ini = 'C:\kd\pkg\3D Design\space.ini'
+          Select-String -Path $ini -Pattern 'CatalogsDir|^Dir=|LocalDir' | ForEach-Object { Write-Host "P> $($_.Line)" }
 
-      - name: Drive UI and shoot
+      - name: Reproduce and fix
         shell: pwsh
         run: |
           $dir = 'C:\kd\pkg\3D Design'
           $exe = Join-Path $dir 'kd_app.exe'
           $code = "${{ secrets.ACTIVATION_CODE }}"
-          Write-Host "scenes:"; Get-ChildItem "$dir\scenes" -File | Select-Object -First 8 Name, Length | Format-Table | Out-String | Write-Host
           Add-Type -AssemblyName System.Drawing
           Add-Type @"
           using System; using System.Runtime.InteropServices; using System.Text;
@@ -53,29 +36,14 @@ jobs:
             [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
             [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
             [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
             public delegate bool EnumProc(IntPtr h, IntPtr l);
             [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
             [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
-            [DllImport("user32.dll")] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
             public struct RECT { public int L, T, R, B; }
           }
           "@
-          function BigWin($procId) {
-            $script:bestH = [IntPtr]::Zero; $script:bestA = 0
-            $cb = [K+EnumProc]{ param($h,$l)
-              $p = 0; [void][K]::GetWindowThreadProcessId($h, [ref]$p)
-              if ($p -eq $procId) {
-                $r = New-Object K+RECT; [void][K]::GetWindowRect($h, [ref]$r)
-                $a = ($r.R - $r.L) * ($r.B - $r.T)
-                if ($a -gt $script:bestA) { $script:bestA = $a; $script:bestH = $h }
-              }
-              return $true }
-            [void][K]::EnumWindows($cb, [IntPtr]::Zero)
-            return $script:bestH
-          }
           function Shot($path) {
             $b = New-Object System.Drawing.Bitmap 1280, 800
             $g = [System.Drawing.Graphics]::FromImage($b)
@@ -112,22 +80,33 @@ jobs:
               Start-Sleep -Milliseconds 110
             }
           }
+          function BigWin($procId) {
+            $script:bH = [IntPtr]::Zero; $script:bA = 0
+            $cb = [K+EnumProc]{ param($h,$l)
+              $p = 0; [void][K]::GetWindowThreadProcessId($h, [ref]$p)
+              if ($p -eq $procId) {
+                $r = New-Object K+RECT; [void][K]::GetWindowRect($h, [ref]$r)
+                $a = ($r.R - $r.L) * ($r.B - $r.T)
+                if ($a -gt $script:bA) { $script:bA = $a; $script:bH = $h }
+              }
+              return $true }
+            [void][K]::EnumWindows($cb, [IntPtr]::Zero)
+            return $script:bH
+          }
           try { Set-WinSystemLocale -SystemLocale ar-EG -ErrorAction Stop } catch {}
           try { Set-Culture ar-EG } catch {}
           try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP -Value '1256' -ErrorAction Stop } catch {}
           reg delete "HKCU\Software\Laudrin" /f 2>$null | Out-Null
-          $le = (Get-ChildItem C:\kd\le -Recurse -Filter LEProc.exe | Select-Object -First 1).FullName
-          Write-Host "le=$le"
-          $p = Start-Process -FilePath $le -WorkingDirectory $dir -ArgumentList @('-cp','1256',"`"$exe`"") -PassThru
+
+          Write-Host "===== STEP 1: wrong working directory ====="
+          $p = Start-Process -FilePath $exe -WorkingDirectory 'C:\Windows' -PassThru
           Start-Sleep -Seconds 26
           Click 535 408
           TypeStr $code
           Start-Sleep -Milliseconds 400
           Key 0x0D
-          Start-Sleep -Seconds 18
-          Shot 'C:\kd\v0_main.png'
+          Start-Sleep -Seconds 20
           $h = BigWin $p.Id
-          Write-Host "hwnd=$h"
           [void][K]::ShowWindow($h, 9)
           [void][K]::SetForegroundWindow($h)
           Start-Sleep -Seconds 2
@@ -135,25 +114,28 @@ jobs:
           Start-Sleep -Seconds 1
           Click 150 139
           Start-Sleep -Seconds 3
-          Shot 'C:\kd\v1_mobiscript.png'
           Click 348 114
-          Start-Sleep -Seconds 2
-          Shot 'C:\kd\v2_catmenu.png'
-          Start-Sleep -Seconds 1
-          Key 0x28
-          Start-Sleep -Seconds 1
-          Key 0x28
-          Start-Sleep -Seconds 1
-          Key 0x28
-          Start-Sleep -Seconds 2
-          Shot 'C:\kd\v3_catlist.png'
-          Key 0x0D
           Start-Sleep -Seconds 3
-          Shot 'C:\kd\v4_dropdown.png'
-          Start-Sleep -Seconds 2
-          Shot 'C:\kd\v5_after.png'
-
+          Shot 'C:\kd\w1_before_fix.png'
           try { if (-not $p.HasExited) { $p.Kill() } } catch {}
+          Start-Sleep -Seconds 4
+
+          Write-Host "===== STEP 2: run FIX-CATALOGS ====="
+          $p2 = Start-Process -FilePath (Join-Path $dir 'FIX-CATALOGS.cmd') -WorkingDirectory 'C:\Windows' -PassThru
+          Start-Sleep -Seconds 34
+          $h2 = BigWin $p2.Id
+          [void][K]::ShowWindow($h2, 9)
+          [void][K]::SetForegroundWindow($h2)
+          Start-Sleep -Seconds 2
+          Click 640 700
+          Start-Sleep -Seconds 1
+          Click 150 139
+          Start-Sleep -Seconds 3
+          Click 348 114
+          Start-Sleep -Seconds 3
+          Shot 'C:\kd\w2_after_fix.png'
+          Get-Content 'C:\kd\pkg\3D Design\space.ini' | Select-String 'CatalogsDir|^Dir=|LocalDir' | ForEach-Object { Write-Host "Q> $($_.Line)" }
+          try { if (-not $p2.HasExited) { $p2.Kill() } } catch {}
           exit 0
 
       - name: Publish
@@ -162,6 +144,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v1.0.3 C:\kd\v0_main.png C:\kd\v1_mobiscript.png C:\kd\v2_catmenu.png C:\kd\v3_catlist.png C:\kd\v4_dropdown.png C:\kd\v5_after.png --clobber --repo khaledmoali911-lang/3d-design-test
+          gh release upload v1.0.3 C:\kd\w1_before_fix.png C:\kd\w2_after_fix.png --clobber --repo khaledmoali911-lang/3d-design-test
           $global:LASTEXITCODE = 0
           exit 0
